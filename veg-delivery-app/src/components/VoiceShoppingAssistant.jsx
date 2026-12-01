@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Mic, MicOff, ShoppingCart, X } from "lucide-react";
+import { Mic, MicOff, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { CartContext } from "../context/CartContext";
 import {
@@ -22,6 +22,8 @@ const VoiceShoppingAssistant = ({
   products = [],
   productLoadError = false,
   user = null,
+  isOpen,
+  onToggleOpen,
 }) => {
   const navigate = useNavigate();
   const { cart, addVoiceOrderItems } = useContext(CartContext);
@@ -45,7 +47,6 @@ const VoiceShoppingAssistant = ({
   const [availableVoices, setAvailableVoices] = useState(() =>
     window.speechSynthesis?.getVoices?.() || []
   );
-  const [isOpen, setIsOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [stage, setStage] = useState("idle");
@@ -259,7 +260,7 @@ const VoiceShoppingAssistant = ({
   };
 
   const proceedToCheckout = () => {
-    setIsOpen(false);
+    onToggleOpen();
     navigate("/payment");
   };
 
@@ -576,7 +577,7 @@ const VoiceShoppingAssistant = ({
               type="button"
               onClick={() => {
                 recognitionRef.current?.abort?.();
-                setIsOpen(false);
+                onToggleOpen();
               }}
               aria-label="Close voice assistant"
               className="rounded-lg p-2 text-gray-600 hover:bg-white"
@@ -771,13 +772,12 @@ const VoiceShoppingAssistant = ({
 
       <button
         type="button"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={onToggleOpen}
         className="vm-voice-toggle inline-flex items-center gap-2 rounded-full bg-green-600 px-4 py-3 font-semibold text-white shadow-lg transition hover:bg-green-700"
         aria-expanded={isOpen}
         aria-label={isOpen ? "Close Voice Order assistant" : "Ask to order"}
       >
-        {isOpen ? <X size={20} /> : <ShoppingCart size={20} />}
-        <span>{isOpen ? "Close" : "ASK TO ORDER"}</span>
+        {isOpen ? <X size={22} /> : <Mic size={22} />}
       </button>
     </div>
   );

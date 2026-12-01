@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -14,12 +15,17 @@ import {
   Phone,
   MapPin,
   UserPlus,
+  AtSign,
 } from "lucide-react";
 import { apiUrl } from "../config/api";
 import {
-  Autocomplete,
-  LoadScript,
-} from "@react-google-maps/api";
+  fetchAddressSuggestions,
+  getCurrentDeviceCoordinates,
+  resolveAddressPrediction,
+  reverseGeocodeCoordinates,
+} from "../utils/location";
+import { LoadScript } from "@react-google-maps/api";
+import { useNotification } from "../context/useNotification";
 
 const libraries = ["places"];
 
@@ -27,11 +33,20 @@ const Register = () => {
 
   const navigate =
     useNavigate();
-  const autocompleteRef = useRef(null);
+  const { notify } = useNotification();
+  const addressSessionTokenRef = useRef(null);
   const [locationError, setLocationError] = useState("");
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [mapsReady, setMapsReady] = useState(false);
+  const [addressSearchQuery, setAddressSearchQuery] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [isSearchingAddress, setIsSearchingAddress] = useState(false);
 
   const [form, setForm] =
     useState({
+
+      username: "",
 
       email: "",
 
@@ -50,6 +65,13 @@ const Register = () => {
   const handleRegister =
     async () => {
 
+      const username = form.username.trim();
+      if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username)) {
+        setFormError("Username must be 3–30 characters and use only letters, numbers, dots, underscores, or hyphens.");
+        return;
+      }
+
+      setFormError("");
       try {
 
         const res =
@@ -64,7 +86,10 @@ const Register = () => {
               },
 
               body: JSON.stringify(
-                form
+                {
+                  ...form,
+                  username,
+                }
               ),
             }
           );
@@ -74,16 +99,12 @@ const Register = () => {
 
         if (!res.ok) {
 
-          alert(
-            data.message
-          );
+          notify(data.message || "Registration failed.", "error");
 
           return;
         }
 
-        alert(
-          "Registered Successfully ✅"
-        );
+        notify("Registered successfully.", "success");
 
 
         // ✅ REDIRECT TO LOGIN
@@ -94,21 +115,105 @@ const Register = () => {
 
         console.log(err);
 
-        alert(
-          "Server error"
-        );
+        notify("Server error.", "error");
       }
     };
 
+  useEffect(() => {
+    if (!mapsReady || addressSearchQuery.trim().length < 3) {
+      setAddressSuggestions([]);
+      setIsSearchingAddress(false);
+      return undefined;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      setIsSearchingAddress(true);
+      try {
+        const result = await fetchAddressSuggestions({
+          input: addressSearchQuery.trim(),
+          sessionToken: addressSessionTokenRef.current,
+        });
+        if (active) {
+          addressSessionTokenRef.current = result.sessionToken;
+          setAddressSuggestions(result.suggestions);
+          setLocationError("");
+        }
+      } catch (error) {
+        console.error("Registration address suggestions failed:", error);
+        if (active) {
+          setAddressSuggestions([]);
+          setLocationError(error.message);
+        }
+      } finally {
+        if (active) setIsSearchingAddress(false);
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [addressSearchQuery, mapsReady]);
+
+  const selectSuggestedAddress = async (prediction) => {
+    try {
+      const location = await resolveAddressPrediction(prediction);
+      setForm((current) => ({
+        ...current,
+        address: location.address,
+        latitude: location.lat,
+        longitude: location.lng,
+      }));
+      setAddressSearchQuery("");
+      setAddressSuggestions([]);
+      addressSessionTokenRef.current = null;
+      setLocationError("");
+    } catch (error) {
+      console.error("Unable to select registration address:", error);
+      setLocationError("We couldn't verify that address. Choose another suggestion or enter it manually.");
+    }
+  };
+
+  const addressInput = (
+    <div>
+      <label htmlFor="register-address" className="sr-only">Delivery address</label>
+      <input
+        id="register-address"
+        type="text"
+        placeholder="Search your Address"
+        value={form.address}
+        autoComplete="street-address"
+        className="w-full bg-white border border-[#E5E7EB] text-[#1F2937] pl-12 pr-4 py-4 rounded-2xl outline-none focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(34,136,56,0.14)] transition-all"
+        onChange={(event) =>
+          {
+            const value = event.target.value;
+            setForm((current) => ({
+              ...current,
+              address: value,
+              latitude: undefined,
+              longitude: undefined,
+            }));
+            setAddressSearchQuery(value);
+            setAddressSuggestions([]);
+            setLocationError("");
+          }
+        }
+      />
+    </div>
+  );
 
   return (
+    <>
     <LoadScript
       googleMapsApiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}
       libraries={libraries}
-      onError={() =>
-        setLocationError("Address search couldn't be loaded. You can enter an address manually.")
-      }
-    >
+      onLoad={() => setMapsReady(true)}
+      onError={() => {
+        setMapsReady(false);
+        setLocationError("Address search couldn't be loaded. You can enter an address manually.");
+      }}
+    />
       <div className="
       vm-auth-page
       min-h-screen
@@ -206,6 +311,35 @@ const Register = () => {
           }}
         >
 
+          {/* USERNAME */}
+          <div className="relative">
+            <AtSign
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
+              size={20}
+              aria-hidden="true"
+            />
+            <label htmlFor="register-username" className="sr-only">Username</label>
+            <input
+              id="register-username"
+              name="username"
+              placeholder="Username"
+              type="text"
+              autoComplete="username"
+              required
+              minLength={3}
+              maxLength={30}
+              pattern="[A-Za-z0-9._\x2d]{3,30}"
+              title="Use 3–30 letters, numbers, dots, underscores, or hyphens."
+              value={form.username}
+              className="w-full bg-white border border-[#E5E7EB] text-[#1F2937] pl-12 pr-4 py-4 rounded-2xl outline-none focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(34,136,56,0.14)] transition-all"
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  username: event.target.value,
+                }))
+              }
+            />
+          </div>
 
           {/* EMAIL */}
 
@@ -369,119 +503,61 @@ const Register = () => {
               size={20}
             />
 
-            <Autocomplete
-              onLoad={(autocomplete) => {
-                autocompleteRef.current = autocomplete;
-              }}
-              onPlaceChanged={() => {
-                const place = autocompleteRef.current?.getPlace();
-                const location = place?.geometry?.location;
-                if (!location) {
-                  setLocationError("Choose a suggested address with a map location.");
-                  return;
-                }
-
-                setForm({
-                  ...form,
-                  address: place.formatted_address || place.name || "",
-                  latitude: location.lat(),
-                  longitude: location.lng(),
-                });
-                setLocationError("");
-              }}
-            >
-              <div>
-                <label htmlFor="register-address" className="sr-only">Delivery address</label>
-                <input
-                  id="register-address"
-                  type="text"
-                  placeholder="Search your Address"
-                  value={form.address}
-                  autoComplete="street-address"
-                  className="
-        w-full
-        bg-white
-        border
-        border-[#E5E7EB]
-        text-[#1F2937]
-        pl-12
-        pr-4
-        py-4
-        rounded-2xl
-        outline-none
-        focus:border-emerald-600
-        focus:shadow-[0_0_0_3px_rgba(34,136,56,0.14)]
-        transition-all
-      "
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      address: e.target.value,
-                      latitude: undefined,
-                      longitude: undefined,
-                    })
-                  }
-                />
-              </div>
-            </Autocomplete>
+            {addressInput}
+            {mapsReady && (addressSuggestions.length > 0 || isSearchingAddress) && (
+                <div
+                  role="listbox"
+                  aria-label="Address suggestions"
+                  className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm"
+                >
+                  {isSearchingAddress && (
+                    <p className="px-3 py-2 text-sm text-gray-600">Searching addresses...</p>
+                  )}
+                  {addressSuggestions.map((suggestion, index) => {
+                    const prediction = suggestion.placePrediction;
+                    if (!prediction) return null;
+                    return (
+                      <button
+                        key={prediction.placeId || index}
+                        type="button"
+                        role="option"
+                        onClick={() => selectSuggestedAddress(prediction)}
+                        className="block w-full border-b border-gray-100 px-3 py-2 text-left text-sm text-gray-800 last:border-0 hover:bg-emerald-50"
+                      >
+                        {prediction.text?.toString() || "Select this address"}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
             <button
               type="button"
-              onClick={() => {
-                if (!navigator.geolocation) {
-                  setLocationError("Location is unavailable in this browser. You can enter an address manually.");
-                  return;
+              disabled={locationLoading}
+              onClick={async () => {
+                setLocationLoading(true);
+                setLocationError("");
+                try {
+                  const coordinates = await getCurrentDeviceCoordinates();
+                  setForm((current) => ({
+                    ...current,
+                    ...coordinates,
+                    address: "",
+                  }));
+                  setAddressSearchQuery("");
+                  setAddressSuggestions([]);
+                  addressSessionTokenRef.current = null;
+                  try {
+                    const address = await reverseGeocodeCoordinates(coordinates);
+                    setForm((current) => ({ ...current, address }));
+                  } catch (error) {
+                    setLocationError(`${error.message} Your GPS coordinates were saved.`);
+                  }
+                } catch (error) {
+                  setLocationError(error.message);
+                } finally {
+                  setLocationLoading(false);
                 }
-                navigator.geolocation.getCurrentPosition(
-                  (position) => {
-                    const lat =
-                      position.coords.latitude;
-
-                    const lng =
-                      position.coords.longitude;
-
-                    if (!window.google?.maps?.Geocoder) {
-                      setLocationError("Address lookup is unavailable. You can enter an address manually.");
-                      return;
-                    }
-                    const geocoder =
-                      new window.google.maps.Geocoder();
-
-                    geocoder.geocode(
-                      {
-                        location: {
-                          lat,
-                          lng,
-                        },
-                      },
-                      (results, status) => {
-                        if (
-                          status === "OK" &&
-                          results[0]
-                        ) {
-                          setForm({
-                            ...form,
-                            address:
-                              results[0].formatted_address,
-                            latitude: lat,
-                            longitude: lng,
-                          });
-                          setLocationError("");
-                        } else {
-                          setLocationError("We couldn't find an address for your location. Please enter it manually.");
-                        }
-                      }
-                    );
-                  },
-                  (error) => {
-                    setLocationError(
-                      error.code === 1
-                        ? "Location permission was denied. You can enter an address manually."
-                        : "Your location could not be determined. You can enter an address manually."
-                    );
-                  },
-                  { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-                );
               }}
               className="
       mt-3
@@ -495,7 +571,7 @@ const Register = () => {
       transition
     "
             >
-              📍 Use Current Location
+              {locationLoading ? "Getting current location..." : "📍 Use Current Location"}
             </button>
             {locationError && (
               <p role="alert" className="mt-2 text-sm text-red-700">
@@ -504,6 +580,12 @@ const Register = () => {
             )}
 
           </div>
+
+          {formError && (
+            <p role="alert" className="text-sm text-red-700">
+              {formError}
+            </p>
+          )}
 
           {/* REGISTER BUTTON */}
 
@@ -565,7 +647,7 @@ const Register = () => {
       </div>
 
       </div>
-    </LoadScript>
+    </>
   );
 };
 

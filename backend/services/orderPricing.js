@@ -37,7 +37,9 @@ const validateCustomerLocation = (location) => {
     throw new OrderValidationError("Valid customer location is required");
   }
 
-  return { lat, lng };
+  const address =
+    typeof location.address === "string" ? location.address.trim() : "";
+  return { lat, lng, address };
 };
 
 const sameCheckoutRequest = (order, items, location, paymentMethod) => {
@@ -61,7 +63,9 @@ const sameCheckoutRequest = (order, items, location, paymentMethod) => {
     JSON.stringify(normalize(order.items)) ===
       JSON.stringify(normalize(items)) &&
     Number(order.customerLocation?.lat) === location.lat &&
-    Number(order.customerLocation?.lng) === location.lng
+    Number(order.customerLocation?.lng) === location.lng &&
+    String(order.customerLocation?.address || "").trim() ===
+      String(location.address || "").trim()
   );
 };
 

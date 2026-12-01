@@ -68,31 +68,11 @@ const isDelivery = (req, res, next) => {
 };
 
 // ==============================
-// ✅ REGISTER (EMAIL + MOBILE)
+// ✅ REGISTER (CUSTOMER OR DELIVERY)
 // ==============================
 router.post("/register", async (req, res) => {
   try {
-    let {
-      email,
-      mobile,
-      password,
-      role,
-    } = req.body;
-
-    if (
-      !email ||
-      !mobile ||
-      !password
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Email, mobile and password required",
-      });
-    }
-
-    email = email.toLowerCase().trim();
-    mobile = mobile.trim();
+    let { username, email, mobile, password, role } = req.body;
     const assignedRole = role || "user";
     if (!["user", "delivery"].includes(assignedRole)) {
       return res.status(400).json({
@@ -101,19 +81,76 @@ router.post("/register", async (req, res) => {
       });
     }
 
-    const existingUser =
-      await User.findOne({
-        $or: [
-          { email },
-          { mobile },
-        ],
-      });
-
-    if (existingUser) {
+    username = typeof username === "string" ? username.trim().toLowerCase() : "";
+    if (!email || !mobile || !password || (assignedRole === "user" && !username)) {
       return res.status(400).json({
         success: false,
         message:
-          "Email or mobile already registered",
+          assignedRole === "user"
+            ? "Username, email, mobile and password required"
+            : "Email, mobile and password required",
+      });
+    }
+
+    if (
+      assignedRole === "user" &&
+      !/^[a-zA-Z0-9._-]{3,30}$/.test(username)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Username must be 3–30 characters and use only letters, numbers, dots, underscores, or hyphens",
+      });
+    }
+
+    email = email.toLowerCase().trim();
+    mobile = mobile.trim();
+
+    const { address = "", latitude, longitude } = req.body;
+    const hasLatitude =
+      latitude !== undefined && latitude !== null && String(latitude).trim() !== "";
+    const hasLongitude =
+      longitude !== undefined && longitude !== null && String(longitude).trim() !== "";
+    if (hasLatitude !== hasLongitude) {
+      return res.status(400).json({
+        success: false,
+        message: "Both latitude and longitude are required when providing coordinates",
+      });
+    }
+
+    let savedLatitude = null;
+    let savedLongitude = null;
+    if (hasLatitude && hasLongitude) {
+      savedLatitude = Number(latitude);
+      savedLongitude = Number(longitude);
+      if (
+        !Number.isFinite(savedLatitude) ||
+        !Number.isFinite(savedLongitude) ||
+        savedLatitude < -90 ||
+        savedLatitude > 90 ||
+        savedLongitude < -180 ||
+        savedLongitude > 180 ||
+        (savedLatitude === 0 && savedLongitude === 0)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Valid latitude and longitude are required",
+        });
+      }
+    }
+
+    const duplicateChecks = [{ email }, { mobile }];
+    if (assignedRole === "user") duplicateChecks.push({ username });
+    const existingUser = await User.findOne({ $or: duplicateChecks });
+
+    if (existingUser) {
+      const usernameTaken =
+        assignedRole === "user" && existingUser.username === username;
+      return res.status(usernameTaken ? 409 : 400).json({
+        success: false,
+        message: usernameTaken
+          ? "Username already taken"
+          : "Email or mobile already registered",
       });
     }
 
@@ -124,11 +161,15 @@ router.post("/register", async (req, res) => {
       );
 
     const user = new User({
+      ...(assignedRole === "user" ? { username } : {}),
       email,
       mobile,
       password:
         hashedPassword,
       role: assignedRole,
+      address: typeof address === "string" ? address.trim() : "",
+      latitude: savedLatitude,
+      longitude: savedLongitude,
     });
 
     await user.save();
@@ -140,6 +181,16 @@ router.post("/register", async (req, res) => {
     });
 
   } catch (err) {
+
+    if (err.code === 11000) {
+      const duplicateField = Object.keys(err.keyPattern || {})[0];
+      return res.status(409).json({
+        success: false,
+        message: duplicateField === "username"
+          ? "Username already taken"
+          : "Email or mobile already registered",
+      });
+    }
 
     console.error(
       "Register error:",

@@ -25,22 +25,6 @@ const SelectLogin = () => {
           👤 Customer Login
         </button>
 
-        {/* ADMIN */}
-        <button
-          onClick={() => navigate("/admin-login")}
-          className="w-full bg-purple-500 hover:bg-purple-600 py-3 rounded-lg mb-4 font-semibold transition"
-        >
-          🛡️ Admin Login
-        </button>
-
-        {/* DELIVERY */}
-        <button
-          onClick={() => navigate("/delivery-login")}
-          className="w-full bg-blue-500 hover:bg-blue-600 py-3 rounded-lg font-semibold transition"
-        >
-          🚚 Delivery Boy Login
-        </button>
-
       </motion.div>
     </div>
   );

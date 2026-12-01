@@ -4,9 +4,11 @@ import {
   Link,
 } from "react-router-dom";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const Login = () => {
   const navigate = useNavigate();
+  const { notify } = useNotification();
 
   const [form, setForm] = useState({
     login: "",
@@ -39,9 +41,10 @@ const Login = () => {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(
+        notify(
           data.message ||
-            "Login failed"
+            "Login failed.",
+          "error"
         );
 
         setLoading(false);
@@ -64,7 +67,7 @@ const Login = () => {
         localStorage.removeItem("admin");
       }
 
-      alert("✅ Login successful");
+      notify("Login successful.", "success");
 
       if (
         data.user.role === "admin"
@@ -74,18 +77,13 @@ const Login = () => {
         navigate("/");
       }
 
-      setTimeout(() => {
-        window.location.reload();
-      }, 100);
     } catch (err) {
       console.error(
         "❌ Login error:",
         err
       );
 
-      alert(
-        "Server error - check backend"
-      );
+      notify("Server error - check backend.", "error");
     }
 
     setLoading(false);

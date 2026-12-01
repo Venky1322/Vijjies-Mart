@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const DeliveryRegister = () => {
   const navigate = useNavigate();
+  const { notify } = useNotification();
 
   const [form, setForm] = useState({
     email: "",
@@ -21,11 +23,13 @@ const DeliveryRegister = () => {
         !form.password ||
         !form.confirmPassword
       ) {
-        return alert("All fields are required");
+        notify("All fields are required.", "warning");
+        return;
       }
 
       if (form.password !== form.confirmPassword) {
-        return alert("Passwords do not match");
+        notify("Passwords do not match.", "warning");
+        return;
       }
 
       const res = await fetch(apiUrl("/auth/register"), {
@@ -44,17 +48,17 @@ const DeliveryRegister = () => {
       console.log("Register response:", data);
 
       if (!res.ok) {
-        alert(data.message || "Registration failed");
+        notify(data.message || "Registration failed.", "error");
         return;
       }
 
-      alert("✅ Delivery Partner Registered Successfully");
+      notify("Delivery partner registered successfully.", "success");
 
       navigate("/delivery-login");
 
     } catch (err) {
       console.error(err);
-      alert("Server error");
+      notify("Server error.", "error");
     }
   };
 

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const DeliveryLogin = () => {
 const navigate = useNavigate();
+const { notify } = useNotification();
 
 const [form, setForm] = useState({
 login: "",
@@ -13,7 +15,7 @@ password: "",
 const handleLogin = async () => {
 try {
 if (!form.login || !form.password) {
-alert("Email/Mobile and password are required");
+notify("Email/mobile and password are required.", "warning");
 return;
 }
 
@@ -32,12 +34,12 @@ return;
   const data = await res.json();
 
   if (!res.ok) {
-    alert(data.message || "Login failed");
+    notify(data.message || "Login failed.", "error");
     return;
   }
 
   if (data.user.role !== "delivery") {
-    alert("Not a delivery partner ❌");
+    notify("This account is not a delivery partner.", "error");
     return;
   }
 
@@ -47,13 +49,13 @@ return;
     JSON.stringify(data.user)
   );
 
-  alert("✅ Delivery Partner Login Successful");
+  notify("Delivery partner login successful.", "success");
 
   navigate("/delivery-dashboard");
 
 } catch (err) {
   console.error("Login error:", err);
-  alert("Server error");
+  notify("Server error.", "error");
 }
 
 

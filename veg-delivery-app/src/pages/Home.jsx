@@ -44,8 +44,11 @@ export default function Home() {
   const [searchQuery, setSearchQuery] = useState(
     () => searchParams.get("search") || ""
   );
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState(
+    () => searchParams.get("category") || "All"
+  );
   const [sortBy, setSortBy] = useState("default");
+  const [isVoiceAssistantOpen, setIsVoiceAssistantOpen] = useState(false);
 
   // 🤖 AI Recipe States
   const [recipeInput, setRecipeInput] = useState("");
@@ -68,11 +71,8 @@ export default function Home() {
     const incomingQuery = searchParams.get("search") || "";
     setSearchQuery(incomingQuery);
 
-    // A navbar search should search the complete catalog, not remain restricted
-    // by a category the customer selected earlier on the Home page.
-    if (incomingQuery) {
-      setSelectedCategory("All");
-    }
+    // Category selection is controlled by the menu and persisted in the URL.
+    setSelectedCategory(searchParams.get("category") || "All");
 
     // React Router may render the Home route after the browser has processed
     // the URL hash. Scroll after render so the target element is available.
@@ -142,6 +142,7 @@ export default function Home() {
 
     // Write the submitted query to the URL. Navbar and Home now share one
     // search value, and a copied/shared URL keeps the same product results.
+    nextParams.delete("category");
     setSearchParams(nextParams);
     setSelectedCategory("All");
 
@@ -204,23 +205,12 @@ export default function Home() {
   // ====================================
   // Category + Search filter
   // ====================================
-  const categories = ["All", "Leafy", "Root", "Fruiting", "Exotic", "Fruits"];
-
   const categoryKeywords = {
     Leafy: ["spinach", "coriander", "mint", "methi", "palak", "pudina", "lettuce"],
     Root: ["carrot", "potato", "onion", "beet", "radish", "turnip", "ginger", "garlic", "chamadumpa"],
     Fruiting: ["tomato", "brinjal", "capsicum", "chilli", "okra", "benda", "donda", "kakarakaya", "goruchikkudu"],
     Exotic: ["mushroom", "broccoli", "zucchini", "asparagus", "avocado"],
     Fruits: ["apple", "banana", "orange", "mango", "grape", "papaya", "guava", "watermelon", "pineapple", "pomegranate", "lemon", "pear", "kiwi", "strawberry"],
-  };
-
-  const getCategoryCount = (cat) => {
-    if (cat === "All") return vegetables.length;
-    const keywords = categoryKeywords[cat] || [];
-    return vegetables.filter((veg) => {
-      const searchableText = normalizeSearchText(getProductSearchText(veg));
-      return keywords.some((keyword) => searchableText.includes(keyword));
-    }).length;
   };
 
   const normalizedQuery = normalizeSearchText(searchQuery);
@@ -404,39 +394,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Category chips with count badges */}
-        <div className="flex gap-2 flex-wrap mb-8 overflow-x-auto pb-2">
-          {categories.map((cat) => {
-            const count = getCategoryCount(cat);
-            return (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-full text-sm font-semibold transition-all border flex items-center gap-2 ${
-                  selectedCategory === cat
-                    ? "bg-green-500 border-green-400 text-white shadow-lg shadow-green-500/30 scale-105"
-                    : "bg-white border-[#E5E7EB] text-gray-700 hover:bg-[#F1F8F3]"
-                }`}
-              >
-                <span>
-                  {cat === "All" && "🌿"}
-                  {cat === "Leafy" && "🥬"}
-                  {cat === "Root" && "🥕"}
-                  {cat === "Fruiting" && "🍅"}
-                  {cat === "Exotic" && "✨"}
-                  {cat === "Fruits" && "🍎"}
-                </span>
-                <span>{cat}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${
-                  selectedCategory === cat ? "bg-white/30 text-white" : "bg-[#F1F8F3] text-gray-600"
-                }`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* Loading Skeletons */}
         {loadingVegetables ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
@@ -504,7 +461,18 @@ export default function Home() {
             products={vegetables}
             productLoadError={productLoadError}
             user={customerUser}
+            isOpen={isVoiceAssistantOpen}
+            onToggleOpen={() => setIsVoiceAssistantOpen((open) => !open)}
           />
+          <div className="vm-voice-cta mt-5">
+            <button
+              type="button"
+              onClick={() => setIsVoiceAssistantOpen(true)}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-green-700"
+            >
+              ASK TO ORDER
+            </button>
+          </div>
         </div>
       </section>
 
@@ -521,7 +489,7 @@ export default function Home() {
             { icon: "🌱", title: "Market produce", desc: "Browse the current product catalogue" },
             { icon: "💳", title: "Clear checkout", desc: "Review taxes and discounts before payment" },
             { icon: "📍", title: "Order tracking", desc: "Follow your order status after checkout" },
-            { icon: "🚚", title: "Free delivery", desc: "No delivery charge at checkout" },
+            { icon: "🚚", title: "Free delivery on first order", desc: "No delivery charge at checkout" },
           ].map((item) => (
             <div key={item.title} className="bg-white border border-[#E5E7EB] rounded-2xl p-5 text-center hover:border-green-500/30 transition-all">
               <div className="text-3xl mb-2">{item.icon}</div>

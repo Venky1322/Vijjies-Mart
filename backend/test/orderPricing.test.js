@@ -105,7 +105,16 @@ test("enforces the ₹100 minimum and validates delivery coordinates", () => {
   assert.deepEqual(validateCustomerLocation({ lat: 12.5, lng: 77.6 }), {
     lat: 12.5,
     lng: 77.6,
+    address: "",
   });
+  assert.deepEqual(
+    validateCustomerLocation({
+      lat: 12.5,
+      lng: 77.6,
+      address: "  Main Street  ",
+    }),
+    { lat: 12.5, lng: 77.6, address: "Main Street" }
+  );
   assert.throws(
     () => validateCustomerLocation({ lat: 100, lng: 77.6 }),
     /Valid customer location is required/

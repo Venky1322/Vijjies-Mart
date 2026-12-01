@@ -17,6 +17,15 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CartContext } from "../context/CartContext";
 
+const NAV_CATEGORIES = [
+  { name: "All", emoji: "🌿" },
+  { name: "Leafy", emoji: "🥬" },
+  { name: "Root", emoji: "🥕" },
+  { name: "Fruiting", emoji: "🍅" },
+  { name: "Exotic", emoji: "✨" },
+  { name: "Fruits", emoji: "🍎" },
+];
+
 const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -133,14 +142,17 @@ const Navbar = () => {
         /* Compact, touch-friendly navbar layout on phones */
         @media (max-width: 640px) {
           .vm-header-main {
-            display: flex;
-            flex-wrap: wrap;
+            display: grid;
+            grid-template-columns: 36px minmax(0, 1fr) auto;
+            grid-template-rows: auto auto;
             align-items: center;
             gap: 8px;
             padding: 9px 12px;
           }
 
           .vm-brand {
+            grid-column: 2;
+            grid-row: 1;
             min-width: 0;
             gap: 7px;
           }
@@ -174,10 +186,21 @@ const Navbar = () => {
           }
 
           .vm-header-actions {
-            margin-left: auto;
+            grid-column: 3;
+            grid-row: 1;
+            margin-left: 0;
             display: flex;
             align-items: center;
             gap: 7px;
+          }
+
+          .vm-mobile-menu {
+            grid-column: 1;
+            grid-row: 1;
+            width: 36px;
+            height: 36px;
+            min-height: 36px;
+            padding: 0;
           }
 
           .vm-header-actions .vm-header-link {
@@ -217,15 +240,15 @@ const Navbar = () => {
           }
 
           .vm-mobile-menu {
-            min-height: 34px;
-            padding: 5px 8px;
-            gap: 4px;
-            font-size: 11px;
+            min-height: 36px;
+            padding: 0;
           }
 
           .vm-search {
-            order: 5;
-            flex: 1 1 100%;
+            grid-column: 1 / -1;
+            grid-row: 2;
+            order: initial;
+            flex: initial;
             width: 100%;
             min-width: 0;
             min-height: 40px;
@@ -322,7 +345,18 @@ const Navbar = () => {
       `}</style>
       <header className="vm-header">
         <div className="vm-header-main">
-          <Link className="vm-brand" to="/" aria-label="Vijjies-Mart home">
+          <button
+            type="button"
+            className="vm-mobile-menu"
+            aria-expanded={isMenuOpen}
+            aria-controls="primary-navigation"
+            aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            onClick={() => setIsMenuOpen((open) => !open)}
+          >
+            {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
+          </button>
+
+          <Link className="vm-brand" to="/" aria-label="Vijjies-Mart home" onClick={() => setIsMenuOpen(false)}>
             <span className="vm-brand-mark"><Leaf size={22} strokeWidth={2.2} /></span>
             <span className="vm-brand-wordmark">
               <strong>VIJJIES<span>-</span>MART</strong>
@@ -412,17 +446,6 @@ const Navbar = () => {
               <ArrowRight className="vm-cart-arrow" size={15} />
             </Link>
           </div>
-
-          <button
-            type="button"
-            className="vm-mobile-menu"
-            aria-expanded={isMenuOpen}
-            aria-controls="primary-navigation"
-            onClick={() => setIsMenuOpen((open) => !open)}
-          >
-            {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            <span>{isMenuOpen ? "Close" : "Menu"}</span>
-          </button>
         </div>
 
         <nav
@@ -430,11 +453,35 @@ const Navbar = () => {
           className={`vm-category-nav${isMenuOpen ? " vm-category-nav-open" : ""}`}
           aria-label="Main navigation"
         >
-          <Link className="vm-category-home" to="/">Home</Link>
-          <Link to="/about">About us</Link>
-          <Link to="/contact">Help & contact</Link>
+          <Link className="vm-category-home" to="/" onClick={() => setIsMenuOpen(false)}>
+            <Leaf size={16} /> Home
+          </Link>
+          <Link to="/about" onClick={() => setIsMenuOpen(false)}>About us</Link>
+          <Link to="/contact" onClick={() => setIsMenuOpen(false)}>Help & contact</Link>
+          <div className="vm-menu-categories" aria-label="Shop by category">
+            <p className="vm-menu-heading">All Categories</p>
+            <div className="vm-menu-category-list">
+              {NAV_CATEGORIES.map(({ name, emoji }) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="vm-menu-category"
+                  onClick={() => {
+                    const params = new URLSearchParams(location.search);
+                    params.delete("search");
+                    if (name === "All") params.delete("category");
+                    else params.set("category", name);
+                    navigate({ pathname: "/", search: params.toString(), hash: "#products-section" });
+                    setIsMenuOpen(false);
+                  }}
+                >
+                  <span aria-hidden="true">{emoji}</span>{name}
+                </button>
+              ))}
+            </div>
+          </div>
           {user && !isAdmin && (
-            <button type="button" className="vm-mobile-logout" onClick={handleLogout}>
+            <button type="button" className="vm-mobile-logout" onClick={() => { handleLogout(); setIsMenuOpen(false); }}>
               <LogOut size={16} /> Sign out
             </button>
           )}

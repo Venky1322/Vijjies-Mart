@@ -6,9 +6,11 @@ import {
   useTransform,
 } from "framer-motion";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const DeliveryDashboard = () => {
   const navigate = useNavigate();
+  const { notify } = useNotification();
   const [orders, setOrders] = useState([]);
 
   const [location, setLocation] = useState(null);
@@ -76,7 +78,7 @@ const DeliveryDashboard = () => {
   // ✅ LIVE GPS TRACKING (with return watchId)
   const startLiveTracking = () => {
     if (!navigator.geolocation) {
-      alert("Geolocation is not supported on this device.");
+      notify("Geolocation is not supported on this device.", "error");
       return;
     }
 
@@ -176,7 +178,7 @@ const DeliveryDashboard = () => {
   };
   const navigateToLocation = (location) => {
     if (!location) {
-      alert("Location is not available.");
+      notify("Location is not available.", "warning");
       return;
     }
 
@@ -188,7 +190,7 @@ const DeliveryDashboard = () => {
       !Number.isFinite(lng)
     ) {
       console.log("INVALID LOCATION:", location);
-      alert("Invalid location coordinates.");
+      notify("Invalid location coordinates.", "error");
       return;
     }
 

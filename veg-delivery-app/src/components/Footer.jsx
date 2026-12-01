@@ -1,8 +1,12 @@
+import { useEffect, useRef } from "react";
 import { ArrowUpRight, Leaf } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 const Footer = () => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const logoClickCountRef = useRef(0);
+  const logoClickTimerRef = useRef(null);
   const compactPages = [
     "/admin",
     "/admin-login",
@@ -14,13 +18,43 @@ const Footer = () => {
     "/select-login",
   ];
 
+  useEffect(
+    () => () => clearTimeout(logoClickTimerRef.current),
+    [pathname]
+  );
+
   if (compactPages.includes(pathname)) return null;
+
+  const handleLogoClick = (event) => {
+    if (pathname !== "/") return;
+
+    event.preventDefault();
+    clearTimeout(logoClickTimerRef.current);
+    logoClickCountRef.current += 1;
+
+    if (logoClickCountRef.current >= 3) {
+      logoClickCountRef.current = 0;
+      navigate("/admin-login");
+      return;
+    }
+
+    logoClickTimerRef.current = setTimeout(() => {
+      const clickCount = logoClickCountRef.current;
+      logoClickCountRef.current = 0;
+      navigate(clickCount === 2 ? "/delivery-login" : "/");
+    }, 350);
+  };
 
   return (
     <footer className="vm-footer">
       <div className="vm-footer-inner">
         <div className="vm-footer-brand">
-          <Link className="vm-brand" to="/" aria-label="Vijjies-Mart home">
+          <Link
+            className="vm-brand"
+            to="/"
+            aria-label="Vijjies-Mart home"
+            onClick={handleLogoClick}
+          >
             <span className="vm-brand-mark"><Leaf size={21} /></span>
             <span className="vm-brand-wordmark">
               <strong>VIJJIES<span>-</span>MART</strong>

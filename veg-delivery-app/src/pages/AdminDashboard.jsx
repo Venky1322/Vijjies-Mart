@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import jsPDF from "jspdf";
 import { useNavigate } from "react-router-dom";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const parseVoiceProducts = (text) => {
   if (typeof text !== "string" || !text.trim()) {
@@ -48,6 +49,7 @@ const parseVoiceProducts = (text) => {
 const AdminDashboard = () => {
 
   const navigate = useNavigate();
+  const { notify } = useNotification();
 
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -184,7 +186,7 @@ const AdminDashboard = () => {
       typeof location.lng !== "number" ||
       (location.lat === 0 && location.lng === 0)
     ) {
-      alert("Customer location is not available.");
+      notify("Customer location is not available.", "warning");
       return;
     }
     const googleMapsUrl =
@@ -201,7 +203,7 @@ const AdminDashboard = () => {
       typeof location.lat !== "number" ||
       typeof location.lng !== "number"
     ) {
-      alert("Live location is not available yet.");
+      notify("Live location is not available yet.", "warning");
       return;
     }
 
@@ -234,19 +236,23 @@ const AdminDashboard = () => {
     const stock = Number(newProduct.stock);
 
     if (!newProduct.name.trim()) {
-      return alert("Product name is required.");
+      notify("Product name is required.", "warning");
+      return;
     }
 
     if (!Number.isFinite(pricePerKg) || pricePerKg <= 0) {
-      return alert("Price must be greater than 0.");
+      notify("Price must be greater than 0.", "warning");
+      return;
     }
 
     if (String(newProduct.stock).trim() === "" || !Number.isFinite(stock) || stock < 0) {
-      return alert("Stock must be 0 or greater.");
+      notify("Stock must be 0 or greater.", "warning");
+      return;
     }
 
     if (!selectedFile) {
-      return alert("Product image is required.");
+      notify("Product image is required.", "warning");
+      return;
     }
 
     const formData = new FormData();
@@ -309,15 +315,18 @@ const AdminDashboard = () => {
     const stock = Number(editData.stock);
 
     if (!editData.name?.trim()) {
-      return alert("Product name is required.");
+      notify("Product name is required.", "warning");
+      return;
     }
 
     if (!Number.isFinite(pricePerKg) || pricePerKg <= 0) {
-      return alert("Price must be greater than 0.");
+      notify("Price must be greater than 0.", "warning");
+      return;
     }
 
     if (String(editData.stock).trim() === "" || !Number.isFinite(stock) || stock < 0) {
-      return alert("Stock must be 0 or greater.");
+      notify("Stock must be 0 or greater.", "warning");
+      return;
     }
 
     await fetch(
@@ -350,10 +359,10 @@ const AdminDashboard = () => {
     const partnerId =
       selectedPartners[orderId];
 
-    if (!partnerId)
-      return alert(
-        "Select delivery partner"
-      );
+    if (!partnerId) {
+      notify("Select a delivery partner.", "warning");
+      return;
+    }
 
     await fetch(
       apiUrl(`/orders/${orderId}/assign`),
@@ -729,17 +738,13 @@ const AdminDashboard = () => {
         `Invoice-${order._id}.pdf`
       );
 
-      alert(
-        "Invoice downloaded successfully ✅"
-      );
+      notify("Invoice downloaded successfully.", "success");
 
     } catch (err) {
 
       console.log(err);
 
-      alert(
-        "Failed to download invoice"
-      );
+      notify("Failed to download invoice.", "error");
     }
   };
   const shareCustomerLocation = async (location) => {
@@ -748,7 +753,7 @@ const AdminDashboard = () => {
       typeof location.lat !== "number" ||
       typeof location.lng !== "number"
     ) {
-      alert("Customer location is not available.");
+      notify("Customer location is not available.", "warning");
       return;
     }
 
@@ -767,7 +772,7 @@ const AdminDashboard = () => {
           googleMapsUrl
         );
 
-        alert("Location link copied successfully!");
+        notify("Location link copied successfully.", "success");
       }
     } catch (error) {
       console.log("Share error:", error);
@@ -780,7 +785,7 @@ const AdminDashboard = () => {
       window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Speech recognition is not supported by this browser.");
+      notify("Speech recognition is not supported by this browser.", "warning");
       return;
     }
 

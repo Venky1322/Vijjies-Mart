@@ -7,6 +7,7 @@ const {
 
 require("dotenv").config();
 const Order = require("./models/Order");
+const User = require("./models/User");
 const paymentRoutes = require("./routes/paymentRoutes");
 
 const app = express();
@@ -70,10 +71,10 @@ console.log("=================================");
 mongoose
   .connect(MONGO_URL)
   .then(() => {
-    return Order.init();
+    return Promise.all([Order.init(), User.init()]);
   })
   .then(() => {
-    console.log("✅ MongoDB connected; order indexes initialized");
+    console.log("✅ MongoDB connected; order and user indexes initialized");
 
     const reconcileInterval = setInterval(() => {
       paymentRoutes.reconcileExpiredReservations().catch((err) => {

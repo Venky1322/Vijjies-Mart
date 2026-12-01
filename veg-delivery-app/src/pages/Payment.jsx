@@ -5,15 +5,16 @@ import { CreditCard, Wallet, Truck, ShieldCheck, MapPin, AlertCircle, ArrowLeft,
 import { apiUrl } from "../config/api";
 import { calculateCartPricing } from "../utils/money";
 import LocationPicker from "../components/LocationPicker";
+import { useNotification } from "../context/useNotification";
 
 const Payment = () => {
   const navigate = useNavigate();
+  const { notify } = useNotification();
 
   const { cart, totalPrice, clearCart } = useContext(CartContext);
 
   const [method, setMethod] = useState("ONLINE");
   const [loading, setLoading] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState(null);
   const [customerLocation, setCustomerLocation] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -125,7 +126,7 @@ const Payment = () => {
     const loaded = await loadRazorpay();
 
     if (!loaded) {
-      alert("Unable to load Razorpay SDK");
+      notify("Unable to load Razorpay SDK.", "error");
       setLoading(false);
       return;
     }
@@ -140,7 +141,7 @@ const Payment = () => {
         headers: checkoutHeaders(getCheckoutRequestId()),
         body: JSON.stringify({
           items: cart,
-          customerLocation: { lat: location.lat, lng: location.lng },
+          customerLocation: location,
         }),
       });
 
@@ -222,21 +223,21 @@ const Payment = () => {
               clearCart();
               clearCheckoutRequestId();
 
-              alert(
-                "Payment Successful\n\nTransaction ID:\n" +
-                response.razorpay_payment_id
+              notify(
+                `Payment successful. Transaction ID: ${response.razorpay_payment_id}`,
+                "success"
               );
 
               navigate("/order-success");
             } else {
               if (verify.refunded) clearCheckoutRequestId();
-              alert(verify.message || "Payment Verification Failed");
+              notify(verify.message || "Payment verification failed.", "error");
             }
 
             setLoading(false);
           } catch (err) {
             console.log(err);
-            alert("Payment Verification Failed");
+            notify("Payment verification failed.", "error");
             setLoading(false);
           }
         },
@@ -248,9 +249,10 @@ const Payment = () => {
         void closeOnlineCheckout(order).then((closed) => {
           if (closed) clearCheckoutRequestId();
         });
-        alert(
+        notify(
           response.error.description ||
-          "Payment Failed"
+          "Payment failed.",
+          "error"
         );
 
         setLoading(false);
@@ -260,7 +262,7 @@ const Payment = () => {
     } catch (err) {
       console.log(err);
 
-      alert("Unable to start payment.");
+      notify("Unable to start payment.", "error");
 
       setLoading(false);
     }
@@ -285,7 +287,7 @@ const Payment = () => {
         body: JSON.stringify({
           items: cart,
           paymentMethod: "COD",
-          customerLocation: { lat: location.lat, lng: location.lng },
+          customerLocation: location,
         }),
       });
 
@@ -301,7 +303,7 @@ const Payment = () => {
     } catch (err) {
       console.error("COD Order Error:", err);
       setErrorMessage(err.message || "Order creation failed. Please try again.");
-      alert(err.message || "Order Failed");
+      notify(err.message || "Order failed.", "error");
     } finally {
       setLoading(false);
     }
@@ -318,7 +320,7 @@ const Payment = () => {
 
     setErrorMessage("");
     if (!customerLocation) {
-      setErrorMessage("Choose and confirm your delivery location before placing the order.");
+      setErrorMessage("Choose a delivery location before placing the order.");
       return;
     }
 
@@ -327,13 +329,14 @@ const Payment = () => {
       const location = {
         lat: Number(customerLocation.lat),
         lng: Number(customerLocation.lng),
+        address: customerLocation.address || "",
       };
       if (
         !Number.isFinite(location.lat) ||
         !Number.isFinite(location.lng) ||
         (location.lat === 0 && location.lng === 0)
       ) {
-        throw new Error("Please choose and confirm a valid delivery location.");
+        throw new Error("Please choose a valid delivery location.");
       }
 
       if (method === "ONLINE") {
@@ -371,7 +374,7 @@ const Payment = () => {
 
         <div className="p-6">
 
-          {/* Delivery location selection and explicit confirmation */}
+          {/* Delivery location selection */}
           <div className="mb-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
               Delivery Destination
@@ -380,45 +383,25 @@ const Payment = () => {
               <div className="flex items-center gap-2.5 p-3.5 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 text-xs font-semibold">
                 <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
                 <span className="min-w-0">
-                  <span className="block">Delivery location confirmed</span>
+                  <span className="block">Delivery location selected</span>
                   <span className="mt-1 block break-words font-normal">
-                    {customerLocation.address || "Selected map location"} ·{" "}
+                    {customerLocation.address || "GPS/map location"} ·{" "}
                     {customerLocation.lat.toFixed(4)}, {customerLocation.lng.toFixed(4)}
                   </span>
-                </span>
-              </div>
-            ) : selectedLocation ? (
-              <div className="flex items-center gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs font-medium">
-                <MapPin size={18} className="shrink-0 text-amber-700" />
-                <span>
-                  Location selected. Confirm it before placing your order.
                 </span>
               </div>
             ) : (
               <div className="flex items-center gap-2.5 p-3.5 bg-gray-100 border border-gray-200 rounded-xl text-gray-600 text-xs font-medium">
                 <MapPin size={18} className="text-emerald-600 shrink-0" />
-                <span>Search for your address or use GPS, then confirm the selected location.</span>
+                <span>Search for your address or use GPS. The selected location is applied automatically.</span>
               </div>
             )}
             <LocationPicker
               onLocationSelect={(location) => {
-                setSelectedLocation(location);
-                setCustomerLocation(null);
+                setCustomerLocation(location);
                 setErrorMessage("");
               }}
             />
-            {selectedLocation && !customerLocation && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomerLocation(selectedLocation);
-                  setErrorMessage("");
-                }}
-                className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-              >
-                Confirm this delivery location
-              </button>
-            )}
           </div>
 
           {/* Error Banner if any */}

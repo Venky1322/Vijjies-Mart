@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiUrl } from "../config/api";
+import { useNotification } from "../context/useNotification";
 
 const AdminLogin = () => {
   const navigate = useNavigate();
+  const { notify } = useNotification();
 
   const [form, setForm] = useState({
     login: "",
@@ -15,7 +17,7 @@ const AdminLogin = () => {
   const handleLogin = async () => {
     try {
       if (!form.login || !form.password) {
-        alert("Please fill all fields");
+        notify("Please fill all fields.", "warning");
         return;
       }
 
@@ -35,12 +37,12 @@ const AdminLogin = () => {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message || "Login failed");
+        notify(data.message || "Login failed.", "error");
         return;
       }
 
       if (data.user?.role !== "admin") {
-        alert("Access denied. Admin only.");
+        notify("Access denied. Admin only.", "error");
         return;
       }
 
@@ -48,13 +50,13 @@ const AdminLogin = () => {
       localStorage.setItem("admin", "true");
       localStorage.setItem("user", JSON.stringify(data.user));
 
-      alert("✅ Admin Login Successful");
+      notify("Admin login successful.", "success");
 
       navigate("/admin");
 
     } catch (err) {
       console.error(err);
-      alert("Server error");
+      notify("Server error.", "error");
     } finally {
       setLoading(false);
     }

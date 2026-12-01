@@ -4,14 +4,19 @@ import {
   LoadScript,
 } from "@react-google-maps/api";
 import { useEffect, useRef, useState } from "react";
+import {
+  fetchAddressSuggestions,
+  getCurrentDeviceCoordinates,
+  resolveAddressPrediction,
+  reverseGeocodeCoordinates,
+} from "../utils/location";
 
 const libraries = ["places"];
 const containerStyle = { width: "100%", height: "250px" };
-const center = { lat: 17.385, lng: 78.4867 };
 
 export default function LocationPicker({ onLocationSelect }) {
   const sessionTokenRef = useRef(null);
-  const [position, setPosition] = useState(center);
+  const [position, setPosition] = useState(null);
   const [address, setAddress] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -19,6 +24,7 @@ export default function LocationPicker({ onLocationSelect }) {
   const [suggestions, setSuggestions] = useState([]);
   const [mapsReady, setMapsReady] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
   const [showManualCoordinates, setShowManualCoordinates] = useState(false);
   const [error, setError] = useState("");
 
@@ -39,29 +45,16 @@ export default function LocationPicker({ onLocationSelect }) {
 
     let active = true;
     const timer = setTimeout(async () => {
-      const places = window.google?.maps?.places;
-      if (!places?.AutocompleteSuggestion) {
-        setError("Address suggestions are unavailable. Use GPS, move the map pin, or enter coordinates manually.");
-        setShowManualCoordinates(true);
-        return;
-      }
-
       setIsSearching(true);
       try {
-        if (!sessionTokenRef.current && places.AutocompleteSessionToken) {
-          sessionTokenRef.current = new places.AutocompleteSessionToken();
-        }
-        const response =
-          await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
-            input: searchQuery.trim(),
-            origin: position,
-            region: "in",
-            ...(sessionTokenRef.current
-              ? { sessionToken: sessionTokenRef.current }
-              : {}),
-          });
+        const response = await fetchAddressSuggestions({
+          input: searchQuery.trim(),
+          origin: position,
+          sessionToken: sessionTokenRef.current,
+        });
         if (active) {
-          setSuggestions(response.suggestions || []);
+          sessionTokenRef.current = response.sessionToken;
+          setSuggestions(response.suggestions);
           setError("");
         }
       } catch (suggestionError) {
@@ -84,26 +77,7 @@ export default function LocationPicker({ onLocationSelect }) {
 
   const selectSuggestion = async (prediction) => {
     try {
-      const place = prediction.toPlace();
-      await place.fetchFields({
-        fields: ["location", "formattedAddress", "displayName"],
-      });
-      if (!place.location) {
-        throw new Error("The selected address did not include map coordinates.");
-      }
-      const location = {
-        lat: Number(place.location.lat()),
-        lng: Number(place.location.lng()),
-        address:
-          place.formattedAddress ||
-          place.displayName ||
-          prediction.text?.toString() ||
-          "",
-      };
-      if (!Number.isFinite(location.lat) || !Number.isFinite(location.lng)) {
-        throw new Error("The selected address did not include valid coordinates.");
-      }
-
+      const location = await resolveAddressPrediction(prediction);
       setAddress(location.address);
       setSearchQuery("");
       setSuggestions([]);
@@ -116,49 +90,52 @@ export default function LocationPicker({ onLocationSelect }) {
     }
   };
 
-  const currentLocation = () => {
-    if (!navigator.geolocation) {
-      setError("Location is unavailable in this browser. Search for your address instead.");
-      return;
+  const currentLocation = async () => {
+    setIsLocating(true);
+    setError("");
+    try {
+      const coordinates = await getCurrentDeviceCoordinates();
+      let location = { ...coordinates, address: "" };
+      setSearchQuery("");
+      try {
+        location = {
+          ...coordinates,
+          address: await reverseGeocodeCoordinates(coordinates),
+        };
+        setAddress(location.address);
+        selectLocation(location);
+      } catch (geocodingError) {
+        setAddress("");
+        selectLocation(location);
+        setError(`${geocodingError.message} The GPS coordinates were selected.`);
+      }
+    } catch (locationError) {
+      setError(locationError.message);
+    } finally {
+      setIsLocating(false);
     }
-
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const lat = Number(coords.latitude);
-        const lng = Number(coords.longitude);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
-          setError("We couldn't verify your current location. Search for your address instead.");
-          return;
-        }
-
-        const currentAddress = "Current location";
-        setAddress(currentAddress);
-        setSearchQuery("");
-        selectLocation({ lat, lng, address: currentAddress });
-      },
-      (locationError) => {
-        if (locationError.code === 1) {
-          setError("Location permission was denied. Search for your address or allow location access.");
-        } else if (locationError.code === 2) {
-          setError("Your location is unavailable. Search for your address instead.");
-        } else {
-          setError("The location request timed out. Try again or search for your address.");
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-    );
   };
 
-  const selectDraggedPosition = (event) => {
+  const selectDraggedPosition = async (event) => {
     if (!event.latLng) return;
-    const location = {
+    const coordinates = {
       lat: Number(event.latLng.lat()),
       lng: Number(event.latLng.lng()),
-      address,
     };
+    setAddress("");
     setSearchQuery("");
     setSuggestions([]);
-    selectLocation(location);
+    try {
+      const location = {
+        ...coordinates,
+        address: await reverseGeocodeCoordinates(coordinates),
+      };
+      setAddress(location.address);
+      selectLocation(location);
+    } catch (geocodingError) {
+      selectLocation({ ...coordinates, address: "" });
+      setError(geocodingError.message);
+    }
   };
 
   const selectManualCoordinates = () => {
@@ -188,6 +165,14 @@ export default function LocationPicker({ onLocationSelect }) {
       <label htmlFor="delivery-address" className="block text-sm font-semibold text-gray-800">
         Search for a delivery address
       </label>
+      <button
+        type="button"
+        onClick={currentLocation}
+        disabled={isLocating}
+        className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-60"
+      >
+        {isLocating ? "Getting current location..." : "Use Current Location"}
+      </button>
       <LoadScript
         googleMapsApiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}
         libraries={libraries}
@@ -197,75 +182,75 @@ export default function LocationPicker({ onLocationSelect }) {
           setShowManualCoordinates(true);
           setError("The address map couldn't be loaded. You can enter an address and coordinates manually.");
         }}
-      >
-        <input
-          id="delivery-address"
-          type="text"
-          placeholder="Type an address or landmark"
-          value={address}
-          onChange={(event) => {
-            const value = event.target.value;
-            setAddress(value);
-            setSearchQuery(value);
-            setLatitude("");
-            setLongitude("");
-            setError("");
-            setShowManualCoordinates(false);
-            onLocationSelect(null);
-          }}
-          className="w-full rounded-xl border border-gray-300 bg-white p-3 text-gray-900"
-          autoComplete="street-address"
-        />
-        {(suggestions.length > 0 || isSearching) && (
-          <div
-            role="listbox"
-            aria-label="Address suggestions"
-            className="max-h-48 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm"
+      />
+      <input
+        id="delivery-address"
+        type="text"
+        placeholder="Type an address or landmark"
+        value={address}
+        onChange={(event) => {
+          const value = event.target.value;
+          setAddress(value);
+          setSearchQuery(value);
+          setLatitude("");
+          setLongitude("");
+          setPosition(null);
+          setError("");
+          setShowManualCoordinates(false);
+          onLocationSelect(null);
+        }}
+        className="w-full rounded-xl border border-gray-300 bg-white p-3 text-gray-900"
+        autoComplete="street-address"
+      />
+      {(suggestions.length > 0 || isSearching) && (
+        <div
+          role="listbox"
+          aria-label="Address suggestions"
+          className="max-h-48 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm"
+        >
+          {isSearching && (
+            <p className="px-3 py-2 text-sm text-gray-600">Searching addresses…</p>
+          )}
+          {suggestions.map((suggestion, index) => {
+            const prediction = suggestion.placePrediction;
+            if (!prediction) return null;
+            return (
+              <button
+                key={prediction.placeId || index}
+                type="button"
+                role="option"
+                onClick={() => selectSuggestion(prediction)}
+                className="block w-full border-b border-gray-100 px-3 py-2 text-left text-sm text-gray-800 last:border-0 hover:bg-emerald-50"
+              >
+                {prediction.text?.toString() || "Select this address"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {mapsReady && position ? (
+          <GoogleMap
+            mapContainerStyle={containerStyle}
+            center={position}
+            zoom={15}
+            options={{ streetViewControl: false, mapTypeControl: false }}
           >
-            {isSearching && (
-              <p className="px-3 py-2 text-sm text-gray-600">Searching addresses…</p>
-            )}
-            {suggestions.map((suggestion, index) => {
-              const prediction = suggestion.placePrediction;
-              if (!prediction) return null;
-              return (
-                <button
-                  key={prediction.placeId || index}
-                  type="button"
-                  role="option"
-                  onClick={() => selectSuggestion(prediction)}
-                  className="block w-full border-b border-gray-100 px-3 py-2 text-left text-sm text-gray-800 last:border-0 hover:bg-emerald-50"
-                >
-                  {prediction.text?.toString() || "Select this address"}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={currentLocation}
-          className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-        >
-          Use Current Location
-        </button>
-
-        <GoogleMap
-          mapContainerStyle={containerStyle}
-          center={position}
-          zoom={15}
-          options={{ streetViewControl: false, mapTypeControl: false }}
-        >
-          <Marker
-            position={position}
-            draggable
-            onDragEnd={selectDraggedPosition}
-          />
-        </GoogleMap>
-      </LoadScript>
+            <Marker
+              position={position}
+              draggable
+              onDragEnd={selectDraggedPosition}
+            />
+          </GoogleMap>
+      ) : (
+        <p className="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600">
+          {position
+            ? "Map preview is unavailable. The selected coordinates are still active."
+            : "Select an address or use GPS to load the map."}
+        </p>
+      )}
       <p className="text-xs text-gray-600">
-        Choose a suggested address, move the map pin, or use GPS. Confirm the location before placing your order.
+        Choose an address or use GPS; it is selected automatically. You can move the pin to adjust it.
       </p>
       <button
         type="button"

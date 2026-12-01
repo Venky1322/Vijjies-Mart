@@ -220,6 +220,12 @@ const orderSchema = new mongoose.Schema(
         type: Number,
         default: 0,
       },
+
+      address: {
+        type: String,
+        trim: true,
+        default: "",
+      },
     },
 
     // ============================
