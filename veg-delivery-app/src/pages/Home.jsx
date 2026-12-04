@@ -311,7 +311,7 @@ export default function Home() {
 
           {/* Delivery badges */}
           <div className="mt-5 flex flex-wrap gap-3 justify-center text-sm">
-            {["Fresh picks for everyday cooking", "Free delivery"].map((badge) => (
+            {["Fresh picks for everyday cooking", "Delivery availability depends on location"].map((badge) => (
               <span key={badge} className="bg-white border border-[#E5E7EB] px-4 py-1.5 rounded-full text-gray-600">
                 {badge}
               </span>
@@ -327,7 +327,7 @@ export default function Home() {
       <div className="bg-[#EAF6EC] py-3 px-4">
         <div className="flex flex-wrap justify-center gap-x-10 gap-y-2">
           {[
-            "Free delivery on your First-order",
+            "Check delivery availability for your address",
             "Apply eligible coupons at checkout",
           ].map((msg) => (
             <span key={msg} className="text-green-800 font-semibold text-sm">
@@ -489,7 +489,7 @@ export default function Home() {
             { icon: "🌱", title: "Market produce", desc: "Browse the current product catalogue" },
             { icon: "💳", title: "Clear checkout", desc: "Review taxes and discounts before payment" },
             { icon: "📍", title: "Order tracking", desc: "Follow your order status after checkout" },
-            { icon: "🚚", title: "Free delivery on first order", desc: "No delivery charge at checkout" },
+            { icon: "🚚", title: "Location-based delivery", desc: "Availability depends on your delivery address" },
           ].map((item) => (
             <div key={item.title} className="bg-white border border-[#E5E7EB] rounded-2xl p-5 text-center hover:border-green-500/30 transition-all">
               <div className="text-3xl mb-2">{item.icon}</div>

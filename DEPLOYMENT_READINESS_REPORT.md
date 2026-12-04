@@ -91,6 +91,10 @@ This is functional, but it means admin access is entirely controlled by environm
 
 Severity: Medium
 
+### 1.6.1 Firebase ID-token verification limitation
+
+The repository contains client-side Firebase Auth setup, but backend `verifyToken` validates application JWTs with `JWT_SECRET`; it does not verify Firebase ID tokens. The backend has no Firebase Admin SDK or `verifyIdToken` implementation. Firebase identity therefore must not be treated as verified by the API. This remains an unresolved production security blocker; implement and test server-side Firebase ID-token verification before relying on Firebase-authenticated identities in production.
+
 ### 1.7 Product, stock, and order validation are partially implemented but not complete for production safety
 
 Reviewed:
