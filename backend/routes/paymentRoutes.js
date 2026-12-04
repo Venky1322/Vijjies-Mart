@@ -27,7 +27,10 @@ const {
   buildOrderReconciliationQuery,
   resolveRefundStatus,
 } = require("../services/orderReconciliation");
-const { validateDeliveryLocation } = require("../services/serviceAreaService");
+const {
+  getDeliveryCoverageFailure,
+  validateDeliveryLocation,
+} = require("../services/serviceAreaService");
 const { calculatePromotions } = require("../services/promotionService");
 const Coupon = require("../models/Coupon");
 const CouponUsage = require("../models/CouponUsage");
@@ -400,10 +403,8 @@ router.post("/create-order", verifyToken, async (req, res) => {
     const customerLocation = validateCustomerLocation(req.body.customerLocation);
     const coverage = await validateDeliveryLocation(customerLocation);
     if (!coverage.allowed) {
-      throw new OrderValidationError(
-        "We do not deliver to this address yet. Please choose a location inside our service area.",
-        422
-      );
+      const failure = getDeliveryCoverageFailure(coverage);
+      throw new OrderValidationError(failure.message, failure.statusCode);
     }
     const userEmail = req.user.email.toLowerCase().trim();
     const requestedItems = getRequestItems(req.body.items);

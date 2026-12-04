@@ -18,7 +18,10 @@ const {
   transitionOrder,
 } = require("../services/orderLifecycle");
 const { canAccessOrder, canEmailOrderInvoice } = require("../services/orderAccess");
-const { validateDeliveryLocation } = require("../services/serviceAreaService");
+const {
+  getDeliveryCoverageFailure,
+  validateDeliveryLocation,
+} = require("../services/serviceAreaService");
 const { calculatePromotions } = require("../services/promotionService");
 const Coupon = require("../models/Coupon");
 const CouponUsage = require("../models/CouponUsage");
@@ -90,9 +93,10 @@ router.post("/", verifyToken, async (req, res) => {
     const location = validateCustomerLocation(req.body.customerLocation);
     const coverage = await validateDeliveryLocation(location);
     if (!coverage.allowed) {
-      return res.status(422).json({
+      const failure = getDeliveryCoverageFailure(coverage);
+      return res.status(failure.statusCode).json({
         success: false,
-        message: "We do not deliver to this address yet. Please choose a location inside our service area.",
+        message: failure.message,
       });
     }
     const requestedItems = getRequestItems(req.body.items);
