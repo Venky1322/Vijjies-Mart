@@ -1,7 +1,7 @@
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { ShoppingCart, Check, AlertCircle, Minus, Plus } from "lucide-react";
 import { useContext, useEffect, useMemo, useState } from "react";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 import { priceForWeight } from "../utils/money";
 
 const VegetableCard = ({ veg }) => {
@@ -97,7 +97,7 @@ const VegetableCard = ({ veg }) => {
   };
 
   return (
-    <motion.div
+    <Motion.div
       whileHover={{ y: -6, scale: 1.02 }}
       transition={{ duration: 0.25 }}
       className="vm-product-card w-full rounded-2xl overflow-hidden bg-white text-gray-800 border border-emerald-100 flex flex-col justify-between transition-all"
@@ -209,7 +209,7 @@ const VegetableCard = ({ veg }) => {
                 </option>
               ))}
             </select>
-            <motion.button
+            <Motion.button
               onClick={handleAdd}
               disabled={isOutOfStock}
               whileTap={{ scale: isOutOfStock ? 1 : 0.97 }}
@@ -235,11 +235,11 @@ const VegetableCard = ({ veg }) => {
                   Add to cart
                 </>
               )}
-            </motion.button>
+            </Motion.button>
           </div>
         )}
       </div>
-    </motion.div>
+    </Motion.div>
   );
 };
 

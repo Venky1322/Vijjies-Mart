@@ -1,4 +1,8 @@
 const mongoose = require("mongoose");
+const {
+  completeCouponUsage,
+  reserveCouponUsage,
+} = require("./couponUsageService");
 
 const aggregateStockRequirements = (items) => {
   const requirements = new Map();
@@ -12,7 +16,12 @@ const aggregateStockRequirements = (items) => {
 
 const createSession = () => mongoose.startSession();
 
-const createReservedOrder = async ({ Order, Product, orderData }) => {
+const createReservedOrder = async ({
+  Order,
+  Product,
+  orderData,
+  promotionUsage,
+}) => {
   const session = await createSession();
   let createdOrder;
 
@@ -37,6 +46,15 @@ const createReservedOrder = async ({ Order, Product, orderData }) => {
         }
       }
 
+      if (promotionUsage?.couponId) {
+        await reserveCouponUsage({
+          ...promotionUsage,
+          orderId: order._id,
+          session,
+          status: orderData.paymentMethod === "COD" ? "consumed" : "reserved",
+        });
+      }
+
       createdOrder = order;
     });
 
@@ -54,6 +72,7 @@ const transitionOrder = async ({
   filter = {},
   update,
   restoreStock = false,
+  promotionUsageStatus,
 }) => {
   const session = await createSession();
   let transitionedOrder;
@@ -88,6 +107,14 @@ const transitionOrder = async ({
         }
       }
 
+      if (promotionUsageStatus) {
+        await completeCouponUsage({
+          orderId: order._id,
+          status: promotionUsageStatus,
+          session,
+        });
+      }
+
       transitionedOrder = order;
     });
 
@@ -115,6 +142,7 @@ const releaseOrderReservation = ({ Order, Product, order }) =>
       },
     },
     restoreStock: true,
+    promotionUsageStatus: "released",
   });
 
 const commitCapturedOrder = ({ Order, Product, order, payment }) =>
@@ -139,6 +167,7 @@ const commitCapturedOrder = ({ Order, Product, order, payment }) =>
         notifyAdmin: true,
       },
     },
+    promotionUsageStatus: "consumed",
   });
 
 module.exports = {

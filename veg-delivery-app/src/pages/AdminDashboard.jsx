@@ -1,9 +1,10 @@
-import { useEffect, useState, useRef } from "react";
-import { motion } from "framer-motion";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { motion as Motion } from "framer-motion";
 import jsPDF from "jspdf";
 import { useNavigate } from "react-router-dom";
 import { apiUrl } from "../config/api";
 import { useNotification } from "../context/useNotification";
+import CoveragePreview from "../components/CoveragePreview";
 
 const parseVoiceProducts = (text) => {
   if (typeof text !== "string" || !text.trim()) {
@@ -46,6 +47,58 @@ const parseVoiceProducts = (text) => {
   return parsedProducts;
 };
 
+const filterRecentOrders = (ordersData = []) => {
+  const now = Date.now();
+  const thirtyMinutes = 30 * 60 * 1000;
+
+  return ordersData.filter((order) => {
+    const createdTime = new Date(order.createdAt).getTime();
+    if (!Number.isFinite(createdTime)) return false;
+    const age = now - createdTime;
+    return age >= 0 && age <= thirtyMinutes;
+  });
+};
+
+const initialCouponForm = {
+  code: "NEWYEAR20",
+  description: "New Year 20% offer",
+  discountType: "percentage",
+  discountValue: 20,
+  maxDiscount: "",
+  minimumOrderAmount: "",
+  startDate: "",
+  expiryDate: "",
+  usageLimit: "",
+  perCustomerLimit: "",
+  firstOrderOnly: false,
+  freeDelivery: false,
+  stackable: false,
+  active: false,
+};
+
+const initialAreaForm = {
+  name: "",
+  type: "circle",
+  lat: "",
+  lng: "",
+  radiusMeters: "",
+  geometryJson: "",
+  active: false,
+};
+
+const geometryForServiceArea = (area) => {
+  if (area.geometry) return area.geometry;
+  if (!Array.isArray(area.polygon) || area.polygon.length < 3) return null;
+
+  const ring = area.polygon.map(({ lat, lng }) => [lng, lat]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] !== last[0] || first[1] !== last[1]) {
+    ring.push([...first]);
+  }
+  return { type: "Polygon", coordinates: [ring] };
+};
+
 const AdminDashboard = () => {
 
   const navigate = useNavigate();
@@ -54,7 +107,6 @@ const AdminDashboard = () => {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [partners, setPartners] = useState([]);
-  const [selectedOrder, setSelectedOrder] = useState(null);
 
   const [newProduct, setNewProduct] = useState({
     name: "",
@@ -74,7 +126,6 @@ const AdminDashboard = () => {
   const [selectedPartners, setSelectedPartners] =
     useState({});
 
-  const [activeTab, setActiveTab] = useState("All");
   const [isListening, setIsListening] = useState(false);
   const [voiceText, setVoiceText] = useState("");
   const [parsedProducts, setParsedProducts] = useState([]);
@@ -86,77 +137,15 @@ const AdminDashboard = () => {
   const [changeMessage, setChangeMessage] = useState("");
   const [coupons, setCoupons] = useState([]);
   const [serviceAreas, setServiceAreas] = useState([]);
-  const [couponForm, setCouponForm] = useState({
-    code: "NEWYEAR20",
-    description: "New Year 20% offer",
-    discountType: "percentage",
-    discountValue: 20,
-    maxDiscount: "",
-    minimumOrderAmount: 100,
-    startDate: "",
-    expiryDate: "",
-    usageLimit: "",
-    perCustomerLimit: 1,
-    firstOrderOnly: false,
-    freeDelivery: false,
-    stackable: false,
-    active: true,
-  });
-  const [areaForm, setAreaForm] = useState({
-    name: "",
-    lat: "",
-    lng: "",
-    radiusMeters: 5000,
-    active: true,
-  });
+  const [couponForm, setCouponForm] = useState(initialCouponForm);
+  const [areaForm, setAreaForm] = useState(initialAreaForm);
   const [editingCouponId, setEditingCouponId] = useState(null);
+  const [editingServiceAreaId, setEditingServiceAreaId] = useState(null);
 
   // ✅ refresh flag
   const isManualRefresh = useRef(false);
 
-  useEffect(() => {
-    fetchOrders();
-    fetchProducts();
-    fetchPartners();
-
-    // 🔄 Auto refresh every 10 seconds
-    const interval = setInterval(() => {
-      fetchOrders();
-    }, 10000);
-
-    // 🧹 Cleanup when component closes
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const token = localStorage.getItem("token") || "";
-    Promise.all([
-      fetch(apiUrl("/coupons"), { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.json()),
-      fetch(apiUrl("/service-areas"), { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.json()),
-    ]).then(([couponData, areaData]) => {
-      setCoupons(couponData.coupons || []);
-      setServiceAreas(areaData.areas || []);
-    }).catch((error) => console.error("Unable to load admin settings:", error));
-  }, []);
-
-
-  const filterRecentOrders = (ordersData = []) => {
-    const now = Date.now();
-    const THIRTY_MINUTES = 30 * 60 * 1000;
-
-    return ordersData.filter((order) => {
-      const createdTime = new Date(order.createdAt).getTime();
-
-      if (!Number.isFinite(createdTime)) return false;
-
-      const age = now - createdTime;
-
-      return age >= 0 && age <= THIRTY_MINUTES;
-    });
-  };
-
-  // ✅ FETCH ORDERS (last 30 minutes)
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     try {
       const res = await fetch(apiUrl("/orders"), {
         headers: {
@@ -174,7 +163,33 @@ const AdminDashboard = () => {
       console.error("Fetch orders error:", err);
       setOrders([]);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchOrders();
+    fetchProducts();
+    fetchPartners();
+
+    // 🔄 Auto refresh every 10 seconds
+    const interval = setInterval(() => {
+      void fetchOrders();
+    }, 10000);
+
+    // 🧹 Cleanup when component closes
+    return () => clearInterval(interval);
+  }, [fetchOrders]);
+
+  useEffect(() => {
+    const token = localStorage.getItem("token") || "";
+    Promise.all([
+      fetch(apiUrl("/coupons"), { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.json()),
+      fetch(apiUrl("/service-areas"), { headers: { Authorization: `Bearer ${token}` } }).then((res) => res.json()),
+    ]).then(([couponData, areaData]) => {
+      setCoupons(couponData.coupons || []);
+      setServiceAreas(areaData.areas || []);
+    }).catch((error) => console.error("Unable to load admin settings:", error));
+  }, []);
+
 
   // ✅ FETCH PRODUCTS
   const fetchProducts = async () => {
@@ -1071,6 +1086,9 @@ const AdminDashboard = () => {
       fetch(apiUrl("/coupons"), { headers: { Authorization: `Bearer ${token}` } }),
       fetch(apiUrl("/service-areas"), { headers: { Authorization: `Bearer ${token}` } }),
     ]);
+    if (!couponsRes.ok || !areasRes.ok) {
+      throw new Error("Unable to refresh admin settings");
+    }
     const couponsData = await couponsRes.json();
     const areasData = await areasRes.json();
     setCoupons(couponsData.coupons || []);
@@ -1080,26 +1098,48 @@ const AdminDashboard = () => {
   const createCoupon = async (event) => {
     event.preventDefault();
     const token = localStorage.getItem("token") || "";
-    const response = await fetch(apiUrl(editingCouponId ? `/coupons/${editingCouponId}` : "/coupons"), {
-      method: editingCouponId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(couponForm),
-    });
-    const data = await response.json();
-    if (!response.ok) return notify(data.message || "Unable to create coupon", "error");
-    notify("Coupon saved.", "success");
-    setEditingCouponId(null);
-    await refreshCouponAndAreas();
+    try {
+      const response = await fetch(apiUrl(editingCouponId ? `/coupons/${editingCouponId}` : "/coupons"), {
+        method: editingCouponId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...couponForm, stackable: false, freeDelivery: false }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to save coupon", "error");
+      }
+      notify(
+        data.coupon?.active
+          ? "Coupon updated."
+          : "Coupon saved disabled. Review its settings before enabling it.",
+        "success"
+      );
+      setEditingCouponId(null);
+      setCouponForm(initialCouponForm);
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to save coupon:", error);
+      notify("Unable to save coupon. Check the connection and try again.", "error");
+    }
   };
 
   const toggleCoupon = async (coupon) => {
     const token = localStorage.getItem("token") || "";
-    await fetch(apiUrl(`/coupons/${coupon._id}`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ active: !coupon.active }),
-    });
-    await refreshCouponAndAreas();
+    try {
+      const response = await fetch(apiUrl(`/coupons/${coupon._id}`), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ active: !coupon.active }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to update coupon", "error");
+      }
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to update coupon:", error);
+      notify("Unable to update coupon. Check the connection and try again.", "error");
+    }
   };
 
   const editCoupon = (coupon) => {
@@ -1110,14 +1150,14 @@ const AdminDashboard = () => {
       discountType: coupon.discountType,
       discountValue: coupon.discountValue,
       maxDiscount: coupon.maxDiscount ?? "",
-      minimumOrderAmount: coupon.minimumOrderAmount || 0,
+      minimumOrderAmount: coupon.minimumOrderAmount ?? "",
       startDate: coupon.startDate ? new Date(coupon.startDate).toISOString().slice(0, 10) : "",
       expiryDate: coupon.expiryDate ? new Date(coupon.expiryDate).toISOString().slice(0, 10) : "",
       usageLimit: coupon.usageLimit ?? "",
-      perCustomerLimit: coupon.perCustomerLimit ?? 1,
+      perCustomerLimit: coupon.perCustomerLimit ?? "",
       firstOrderOnly: Boolean(coupon.firstOrderOnly),
-      freeDelivery: Boolean(coupon.freeDelivery),
-      stackable: Boolean(coupon.stackable),
+      freeDelivery: false,
+      stackable: false,
       active: Boolean(coupon.active),
     });
   };
@@ -1125,68 +1165,120 @@ const AdminDashboard = () => {
   const deleteCoupon = async (coupon) => {
     if (!window.confirm(`Delete coupon ${coupon.code}?`)) return;
     const token = localStorage.getItem("token") || "";
-    await fetch(apiUrl(`/coupons/${coupon._id}`), {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await refreshCouponAndAreas();
+    try {
+      const response = await fetch(apiUrl(`/coupons/${coupon._id}`), {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to delete coupon", "error");
+      }
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to delete coupon:", error);
+      notify("Unable to delete coupon. Check the connection and try again.", "error");
+    }
   };
 
   const createServiceArea = async (event) => {
     event.preventDefault();
     const token = localStorage.getItem("token") || "";
-    const response = await fetch(apiUrl("/service-areas"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        name: areaForm.name,
-        type: "circle",
-        center: { lat: Number(areaForm.lat), lng: Number(areaForm.lng) },
-        radiusMeters: Number(areaForm.radiusMeters),
-        active: areaForm.active,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) return notify(data.message || "Unable to add coverage area", "error");
-    notify("Coverage area saved.", "success");
-    await refreshCouponAndAreas();
+    let geometry = null;
+    if (areaForm.type === "polygon") {
+      try {
+        geometry = JSON.parse(areaForm.geometryJson);
+      } catch {
+        return notify("Enter valid GeoJSON geometry before saving.", "error");
+      }
+    }
+
+    const body = {
+      name: areaForm.name,
+      type: areaForm.type,
+      center: areaForm.type === "circle"
+        ? { lat: Number(areaForm.lat), lng: Number(areaForm.lng) }
+        : null,
+      radiusMeters: areaForm.type === "circle" ? Number(areaForm.radiusMeters) : null,
+      polygon: [],
+      geometry,
+      active: areaForm.active,
+    };
+
+    try {
+      const response = await fetch(
+        apiUrl(editingServiceAreaId ? `/service-areas/${editingServiceAreaId}` : "/service-areas"),
+        {
+          method: editingServiceAreaId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(body),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to save coverage area", "error");
+      }
+      notify("Coverage area saved.", "success");
+      setEditingServiceAreaId(null);
+      setAreaForm(initialAreaForm);
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to save coverage area:", error);
+      notify("Unable to save coverage area. Check the connection and try again.", "error");
+    }
   };
 
   const toggleServiceArea = async (area) => {
     const token = localStorage.getItem("token") || "";
-    await fetch(apiUrl(`/service-areas/${area._id}`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ active: !area.active }),
-    });
-    await refreshCouponAndAreas();
+    try {
+      const response = await fetch(apiUrl(`/service-areas/${area._id}`), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ active: !area.active }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to update coverage area", "error");
+      }
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to update coverage area:", error);
+      notify("Unable to update coverage area. Check the connection and try again.", "error");
+    }
   };
 
   const deleteServiceArea = async (area) => {
     if (!window.confirm(`Remove coverage area ${area.name}?`)) return;
     const token = localStorage.getItem("token") || "";
-    await fetch(apiUrl(`/service-areas/${area._id}`), {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await refreshCouponAndAreas();
+    try {
+      const response = await fetch(apiUrl(`/service-areas/${area._id}`), {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return notify(data.message || "Unable to remove coverage area", "error");
+      }
+      await refreshCouponAndAreas();
+    } catch (error) {
+      console.error("Unable to remove coverage area:", error);
+      notify("Unable to remove coverage area. Check the connection and try again.", "error");
+    }
   };
 
-  const editServiceArea = async (area) => {
-    const radius = window.prompt("Radius in meters", String(area.radiusMeters || 5000));
-    if (radius === null) return;
-    const radiusMeters = Number(radius);
-    if (!Number.isFinite(radiusMeters) || radiusMeters <= 0) {
-      notify("Enter a valid radius.", "error");
-      return;
-    }
-    const token = localStorage.getItem("token") || "";
-    await fetch(apiUrl(`/service-areas/${area._id}`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ radiusMeters }),
+  const editServiceArea = (area) => {
+    setEditingServiceAreaId(area._id);
+    setAreaForm({
+      name: area.name,
+      type: area.type,
+      lat: area.center?.lat ?? "",
+      lng: area.center?.lng ?? "",
+      radiusMeters: area.radiusMeters ?? "",
+      geometryJson: area.type === "polygon"
+        ? JSON.stringify(geometryForServiceArea(area) || {}, null, 2)
+        : "",
+      active: Boolean(area.active),
     });
-    await refreshCouponAndAreas();
   };
 
   return (
@@ -1202,18 +1294,20 @@ const AdminDashboard = () => {
           {[
             ["code", "Coupon code", "text"],
             ["description", "Description", "text"],
-            ["discountValue", "Discount value", "number"],
-            ["maxDiscount", "Maximum discount", "number"],
-            ["minimumOrderAmount", "Minimum order", "number"],
-            ["usageLimit", "Usage limit", "number"],
-            ["perCustomerLimit", "Per-customer limit", "number"],
+            ["discountValue", "Discount value", "number", true],
+            ["maxDiscount", "Maximum discount (blank = none)", "number"],
+            ["minimumOrderAmount", "Minimum order (blank = none)", "number"],
+            ["usageLimit", "Global usage limit (blank = unlimited)", "number"],
+            ["perCustomerLimit", "Per-customer limit (blank = unlimited)", "number"],
             ["startDate", "Start date", "date"],
             ["expiryDate", "Expiry date", "date"],
-          ].map(([key, label, type]) => (
+          ].map(([key, label, type, required = false]) => (
             <label key={key} className="text-xs font-semibold text-gray-700">
               {label}
               <input
                 type={type}
+                min={type === "number" ? "0" : undefined}
+                required={required}
                 value={couponForm[key]}
                 onChange={(event) => setCouponForm((current) => ({ ...current, [key]: event.target.value }))}
                 className="mt-1 w-full rounded-lg border border-gray-300 p-2"
@@ -1225,22 +1319,38 @@ const AdminDashboard = () => {
             <select value={couponForm.discountType} onChange={(event) => setCouponForm((current) => ({ ...current, discountType: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 p-2">
               <option value="percentage">Percentage</option>
               <option value="fixed">Fixed amount</option>
-              <option value="freeDelivery">Free delivery</option>
             </select>
           </label>
-          {["firstOrderOnly", "freeDelivery", "stackable", "active"].map((key) => (
+          {["firstOrderOnly", "active"].map((key) => (
             <label key={key} className="flex items-center gap-2 text-xs font-semibold text-gray-700">
               <input type="checkbox" checked={couponForm[key]} onChange={(event) => setCouponForm((current) => ({ ...current, [key]: event.target.checked }))} />
-              {key === "firstOrderOnly" ? "First order only" : key === "freeDelivery" ? "Free delivery" : key === "stackable" ? "Stackable" : "Enabled"}
+              {key === "firstOrderOnly" ? "First successful order only" : "Enable coupon"}
             </label>
           ))}
-          <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">Create / Save Coupon</button>
+          <div className="md:col-span-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+            Coupon stacking and free-delivery coupons are disabled until their business rules and delivery charges are configured. New coupons start disabled.
+          </div>
+          <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">
+            {editingCouponId ? "Save Coupon" : "Create Coupon"}
+          </button>
+          {editingCouponId && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCouponId(null);
+                setCouponForm(initialCouponForm);
+              }}
+              className="rounded-lg border border-gray-300 px-4 py-2 font-bold text-gray-700"
+            >
+              Cancel Edit
+            </button>
+          )}
         </form>
         <div className="mt-4 space-y-2">
           {coupons.map((coupon) => (
             <div key={coupon._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 p-3">
               <div>
-                <p className="font-bold">{coupon.code} <span className="text-xs font-normal text-gray-500">{coupon.active ? "Active" : "Disabled"} · used {coupon.usageCount || 0}</span></p>
+                <p className="font-bold">{coupon.code} <span className="text-xs font-normal text-gray-500">{coupon.active ? "Active" : "Disabled"} · used {coupon.usageCount || 0} · reserved {coupon.reservedUsageCount || 0}</span></p>
                 <p className="text-xs text-gray-600">{coupon.description || `${coupon.discountType}: ${coupon.discountValue}`}</p>
               </div>
               <div className="flex gap-2">
@@ -1255,22 +1365,129 @@ const AdminDashboard = () => {
 
       <section className="mb-6 rounded-2xl border border-[#E5E7EB] bg-white p-5">
         <h2 className="mb-4 text-xl font-bold">Delivery Service Area</h2>
-        <form onSubmit={createServiceArea} className="grid gap-3 md:grid-cols-5">
-          <input placeholder="Area name" value={areaForm.name} onChange={(event) => setAreaForm((current) => ({ ...current, name: event.target.value }))} className="rounded-lg border border-gray-300 p-2" required />
-          <input type="number" step="any" placeholder="Center latitude" value={areaForm.lat} onChange={(event) => setAreaForm((current) => ({ ...current, lat: event.target.value }))} className="rounded-lg border border-gray-300 p-2" required />
-          <input type="number" step="any" placeholder="Center longitude" value={areaForm.lng} onChange={(event) => setAreaForm((current) => ({ ...current, lng: event.target.value }))} className="rounded-lg border border-gray-300 p-2" required />
-          <input type="number" min="1" placeholder="Radius (meters)" value={areaForm.radiusMeters} onChange={(event) => setAreaForm((current) => ({ ...current, radiusMeters: event.target.value }))} className="rounded-lg border border-gray-300 p-2" required />
-          <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">Add Coverage Area</button>
+        <p className="mb-4 text-sm text-gray-600">
+          {serviceAreas.length} configured area(s), {serviceAreas.filter((area) => area.active).length} enabled.
+          No Nuzvid boundary is preloaded; use verified GeoJSON only.
+        </p>
+        <form onSubmit={createServiceArea} className="grid gap-3 md:grid-cols-2">
+          <label className="text-xs font-semibold text-gray-700">
+            Area name
+            <input
+              value={areaForm.name}
+              onChange={(event) => setAreaForm((current) => ({ ...current, name: event.target.value }))}
+              className="mt-1 w-full rounded-lg border border-gray-300 p-2"
+              required
+            />
+          </label>
+          <label className="text-xs font-semibold text-gray-700">
+            Coverage type
+            <select
+              value={areaForm.type}
+              onChange={(event) => setAreaForm((current) => ({ ...current, type: event.target.value }))}
+              className="mt-1 w-full rounded-lg border border-gray-300 p-2"
+            >
+              <option value="circle">Radius circle</option>
+              <option value="polygon">GeoJSON Polygon / MultiPolygon</option>
+            </select>
+          </label>
+          {areaForm.type === "circle" ? (
+            <>
+              <label className="text-xs font-semibold text-gray-700">
+                Center latitude
+                <input
+                  type="number"
+                  step="any"
+                  value={areaForm.lat}
+                  onChange={(event) => setAreaForm((current) => ({ ...current, lat: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-gray-300 p-2"
+                  required
+                />
+              </label>
+              <label className="text-xs font-semibold text-gray-700">
+                Center longitude
+                <input
+                  type="number"
+                  step="any"
+                  value={areaForm.lng}
+                  onChange={(event) => setAreaForm((current) => ({ ...current, lng: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-gray-300 p-2"
+                  required
+                />
+              </label>
+              <label className="text-xs font-semibold text-gray-700">
+                Radius (meters)
+                <input
+                  type="number"
+                  min="1"
+                  value={areaForm.radiusMeters}
+                  onChange={(event) => setAreaForm((current) => ({ ...current, radiusMeters: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-gray-300 p-2"
+                  required
+                />
+              </label>
+            </>
+          ) : (
+            <div className="space-y-2 md:col-span-2">
+              <label className="block text-xs font-semibold text-gray-700">
+                GeoJSON geometry (WGS84; coordinate order is [longitude, latitude])
+                <textarea
+                  value={areaForm.geometryJson}
+                  onChange={(event) => setAreaForm((current) => ({ ...current, geometryJson: event.target.value }))}
+                  rows={8}
+                  spellCheck="false"
+                  className="mt-1 w-full rounded-lg border border-gray-300 p-2 font-mono text-xs"
+                  placeholder={'{"type":"Polygon","coordinates":[...]} or {"type":"MultiPolygon","coordinates":[...]}'}
+                  required
+                />
+              </label>
+              <CoveragePreview geometryText={areaForm.geometryJson} />
+            </div>
+          )}
+          <label className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+            <input
+              type="checkbox"
+              checked={areaForm.active}
+              onChange={(event) => setAreaForm((current) => ({ ...current, active: event.target.checked }))}
+            />
+            Enable this area after saving
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">
+              {editingServiceAreaId ? "Save Coverage Area" : "Add Coverage Area"}
+            </button>
+            {editingServiceAreaId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingServiceAreaId(null);
+                  setAreaForm(initialAreaForm);
+                }}
+                className="rounded-lg border border-gray-300 px-4 py-2 font-bold text-gray-700"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
         </form>
         <div className="mt-4 space-y-2">
           {serviceAreas.map((area) => (
             <div key={area._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 p-3">
               <div>
                 <p className="font-bold">{area.name}</p>
-                <p className="text-xs text-gray-600">{area.active ? "Enabled" : "Disabled"} · {area.radiusMeters ? `${area.radiusMeters} m radius` : "Polygon"}</p>
+                <p className="text-xs text-gray-600">
+                  {area.active ? "Enabled" : "Disabled"} · {area.type === "circle" ? `${area.radiusMeters} m radius` : area.geometry?.type || "Legacy polygon"}
+                </p>
+                {area.type === "polygon" && (
+                  <div className="mt-2 max-w-md">
+                    <CoveragePreview
+                      geometry={geometryForServiceArea(area)}
+                      label={`${area.name} coverage boundary`}
+                    />
+                  </div>
+                )}
               </div>
               <div className="flex gap-2">
-                {area.type === "circle" && <button type="button" onClick={() => editServiceArea(area)} className="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-700">Edit radius</button>}
+                <button type="button" onClick={() => editServiceArea(area)} className="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-700">Edit</button>
                 <button type="button" onClick={() => toggleServiceArea(area)} className="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-bold text-emerald-800">{area.active ? "Disable" : "Enable"}</button>
                 <button type="button" onClick={() => deleteServiceArea(area)} className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-bold text-red-700">Remove</button>
               </div>
@@ -1531,10 +1748,7 @@ const AdminDashboard = () => {
 
           <div
             key={o._id}
-            onClick={() =>
-              setSelectedOrder(o)
-            }
-            className="bg-white border border-[#E5E7EB] p-4 rounded cursor-pointer shadow-sm"
+            className="bg-white border border-[#E5E7EB] p-4 rounded shadow-sm"
           >
 
             <p>{o.userEmail}</p>
@@ -1645,7 +1859,7 @@ const AdminDashboard = () => {
 
         {products.map((p) => (
 
-          <motion.div
+          <Motion.div
             key={p._id}
             className="bg-white border border-[#E5E7EB] p-4 rounded shadow-sm"
           >
@@ -1746,7 +1960,7 @@ const AdminDashboard = () => {
               Delete
             </button>
 
-          </motion.div>
+          </Motion.div>
 
         ))}
 

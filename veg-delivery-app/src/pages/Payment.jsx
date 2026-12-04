@@ -1,5 +1,5 @@
 import { useContext, useState, useEffect, useMemo } from "react";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 import { useNavigate } from "react-router-dom";
 import { CreditCard, Wallet, Truck, ShieldCheck, MapPin, AlertCircle, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { apiUrl } from "../config/api";
@@ -408,7 +408,11 @@ const Payment = () => {
             />
           </div>
 
-          <CouponSection subtotal={totalPrice} onPricingChange={setCouponPricing} />
+          <CouponSection
+            subtotal={totalPrice}
+            items={cart}
+            onPricingChange={setCouponPricing}
+          />
 
           {/* Error Banner if any */}
           {errorMessage && (
@@ -490,7 +494,7 @@ const Payment = () => {
             <div className="space-y-2 text-xs sm:text-sm text-gray-600">
               <div className="flex justify-between">
                 <span>Items Total</span>
-                <span className="font-semibold text-gray-900">₹{pricing.subtotal.toFixed(2)}</span>
+                <span className="font-semibold text-gray-900">₹{(couponPricing?.subtotal ?? pricing.subtotal).toFixed(2)}</span>
               </div>
 
               {(couponPricing?.discount ?? discount) > 0 && (
@@ -502,7 +506,7 @@ const Payment = () => {
 
               <div className="flex justify-between">
                 <span>Delivery Charge</span>
-                <span className="font-semibold text-emerald-700">FREE</span>
+                <span className="font-semibold text-emerald-700">₹{(couponPricing?.deliveryFee ?? 0).toFixed(2)}</span>
               </div>
 
               <hr className="my-2 border-gray-200" />

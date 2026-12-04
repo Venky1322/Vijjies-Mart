@@ -1,7 +1,6 @@
-import { createContext, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { CartContext } from "./CartContextValue";
 import { priceForWeight, roundMoney, toPaise, fromPaise } from "../utils/money";
-
-export const CartContext = createContext();
 
 const matchesCartItem = (item, id, weight = 1, voiceWeightBased = false) => {
   const sameProduct = String(item.productId ?? item.id) === String(id);

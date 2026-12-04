@@ -132,16 +132,16 @@ const normalizePolygon = (polygon) => {
   return points;
 };
 
-const pointInPolygon = (point, polygon) => {
+const pointLocationInRing = (point, ring) => {
   let inside = false;
   for (
-    let index = 0, previous = polygon.length - 1;
-    index < polygon.length;
+    let index = 0, previous = ring.length - 1;
+    index < ring.length;
     previous = index++
   ) {
-    const start = polygon[previous];
-    const end = polygon[index];
-    if (pointOnSegment(point, start, end)) return true;
+    const start = ring[previous];
+    const end = ring[index];
+    if (pointOnSegment(point, start, end)) return "boundary";
 
     const intersect =
       start.lat > point.lat !== end.lat > point.lat &&
@@ -151,7 +151,159 @@ const pointInPolygon = (point, polygon) => {
           start.lng;
     if (intersect) inside = !inside;
   }
-  return inside;
+  return inside ? "inside" : "outside";
+};
+
+const pointInPolygon = (point, polygon) =>
+  pointLocationInRing(point, polygon) !== "outside";
+
+const ringsIntersect = (firstRing, secondRing) => {
+  for (let first = 0; first < firstRing.length; first += 1) {
+    const firstNext = (first + 1) % firstRing.length;
+    for (let second = 0; second < secondRing.length; second += 1) {
+      const secondNext = (second + 1) % secondRing.length;
+      if (
+        segmentsIntersect(
+          firstRing[first],
+          firstRing[firstNext],
+          secondRing[second],
+          secondRing[secondNext]
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+const normalizeGeoJSONGeometry = (geometry) => {
+  if (
+    !geometry ||
+    typeof geometry !== "object" ||
+    !["Polygon", "MultiPolygon"].includes(geometry.type)
+  ) {
+    return null;
+  }
+
+  const rawPolygons =
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  if (!Array.isArray(rawPolygons) || rawPolygons.length === 0) return null;
+
+  const polygons = [];
+  for (const rawRings of rawPolygons) {
+    if (!Array.isArray(rawRings) || rawRings.length === 0) return null;
+    const rings = [];
+
+    for (const rawRing of rawRings) {
+      if (!Array.isArray(rawRing) || rawRing.length < 4) return null;
+      const positions = rawRing.map((position) => {
+        if (
+          !Array.isArray(position) ||
+          position.length < 2 ||
+          typeof position[0] !== "number" ||
+          typeof position[1] !== "number"
+        ) {
+          return null;
+        }
+        return { lat: position[1], lng: position[0] };
+      });
+      if (positions.some((position) => position === null)) return null;
+      if (
+        positions[0].lat !== positions[positions.length - 1].lat ||
+        positions[0].lng !== positions[positions.length - 1].lng
+      ) {
+        return null;
+      }
+
+      const ring = normalizePolygon(positions);
+      if (!ring) return null;
+      rings.push(ring);
+    }
+
+    const outerRing = rings[0];
+    const holes = rings.slice(1);
+    for (let index = 0; index < holes.length; index += 1) {
+      const hole = holes[index];
+      if (
+        pointLocationInRing(hole[0], outerRing) !== "inside" ||
+        ringsIntersect(hole, outerRing)
+      ) {
+        return null;
+      }
+      for (let previous = 0; previous < index; previous += 1) {
+        const otherHole = holes[previous];
+        if (
+          ringsIntersect(hole, otherHole) ||
+          pointLocationInRing(hole[0], otherHole) !== "outside" ||
+          pointLocationInRing(otherHole[0], hole) !== "outside"
+        ) {
+          return null;
+        }
+      }
+    }
+
+    polygons.push(rings);
+  }
+
+  return { type: geometry.type, polygons };
+};
+
+const normalizeAreaGeometry = (area) => {
+  if (area.geometry) return normalizeGeoJSONGeometry(area.geometry);
+  if (!Array.isArray(area.polygon)) return null;
+
+  const ring = normalizePolygon(area.polygon);
+  return ring ? { type: "Polygon", polygons: [[ring]] } : null;
+};
+
+const pointInGeometry = (point, geometry) =>
+  geometry.polygons.some((rings) => {
+    const outerLocation = pointLocationInRing(point, rings[0]);
+    if (outerLocation === "outside") return false;
+    if (outerLocation === "boundary") return true;
+    return !rings.slice(1).some(
+      (hole) => pointLocationInRing(point, hole) !== "outside"
+    );
+  });
+
+const isValidServiceArea = (area) => {
+  if (!area || typeof area !== "object") return false;
+  if (area.type === "circle") {
+    return (
+      isValidCoordinate(area.center) &&
+      typeof area.radiusMeters === "number" &&
+      Number.isFinite(area.radiusMeters) &&
+      area.radiusMeters > 0
+    );
+  }
+  return area.type === "polygon" && normalizeAreaGeometry(area) !== null;
+};
+
+const validateServiceArea = (area) => {
+  if (!area || typeof area !== "object") {
+    return "A valid delivery area is required";
+  }
+  if (typeof area.name !== "string" || !area.name.trim()) {
+    return "Area name is required";
+  }
+  if (area.type === "circle") {
+    if (!isValidCoordinate(area.center)) {
+      return "Circle center must contain valid latitude and longitude coordinates";
+    }
+    if (
+      typeof area.radiusMeters !== "number" ||
+      !Number.isFinite(area.radiusMeters) ||
+      area.radiusMeters <= 0
+    ) {
+      return "Circle radius must be a positive number of meters";
+    }
+    return null;
+  }
+  if (area.type !== "polygon" || !normalizeAreaGeometry(area)) {
+    return "Polygon must contain valid GeoJSON Polygon or MultiPolygon geometry";
+  }
+  return null;
 };
 
 const validateDeliveryLocation = async (location) => {
@@ -163,22 +315,14 @@ const validateDeliveryLocation = async (location) => {
   const validAreas = [];
 
   for (const area of areas) {
-    if (!area || typeof area !== "object") continue;
-
-    if (
-      area.type === "circle" &&
-      isValidCoordinate(area.center) &&
-      typeof area.radiusMeters === "number" &&
-      Number.isFinite(area.radiusMeters) &&
-      area.radiusMeters > 0
-    ) {
+    if (isValidServiceArea(area) && area.type === "circle") {
       validAreas.push({ area, type: "circle" });
       continue;
     }
 
-    if (area.type === "polygon") {
-      const polygon = normalizePolygon(area.polygon);
-      if (polygon) validAreas.push({ area, type: "polygon", polygon });
+    if (isValidServiceArea(area) && area.type === "polygon") {
+      const geometry = normalizeAreaGeometry(area);
+      validAreas.push({ area, type: "polygon", geometry });
     }
   }
 
@@ -200,7 +344,7 @@ const validateDeliveryLocation = async (location) => {
     }
     if (
       coverage.type === "polygon" &&
-      pointInPolygon(location, coverage.polygon)
+      pointInGeometry(location, coverage.geometry)
     ) {
       return { allowed: true, area: coverage.area, reason: null };
     }
@@ -224,7 +368,12 @@ module.exports = {
   DELIVERY_LOCATION_OUTSIDE,
   distanceMeters,
   getDeliveryCoverageFailure,
+  isValidServiceArea,
+  normalizeAreaGeometry,
+  normalizeGeoJSONGeometry,
   normalizePolygon,
   pointInPolygon,
+  pointInGeometry,
+  validateServiceArea,
   validateDeliveryLocation,
 };

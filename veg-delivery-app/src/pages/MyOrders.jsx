@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShoppingBag, Truck, CheckCircle2, Clock, MapPin, ArrowLeft, RefreshCw, ChevronRight } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { apiUrl } from "../config/api";
 
 const statusColors = {
@@ -91,7 +91,7 @@ export default function MyOrders() {
             ))}
           </div>
         ) : orders.length === 0 ? (
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="rounded-3xl border border-[#E5E7EB] bg-white p-12 text-center shadow-sm max-w-md mx-auto mt-12"
@@ -109,7 +109,7 @@ export default function MyOrders() {
             >
               🥦 Start Shopping
             </button>
-          </motion.div>
+          </Motion.div>
         ) : (
           <div className="space-y-5">
             {orders.map((order) => {

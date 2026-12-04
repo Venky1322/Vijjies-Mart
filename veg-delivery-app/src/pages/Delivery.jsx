@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Clock3, MapPin, Truck, CheckCircle2, ArrowLeft, RefreshCw, ShoppingBag, AlertCircle } from "lucide-react";
@@ -225,7 +225,7 @@ const Delivery = () => {
                     const isCurrent = idx === currentStepIndex;
 
                     return (
-                      <motion.div
+                      <Motion.div
                         key={step.key}
                         initial={{ x: -15, opacity: 0 }}
                         animate={{ x: 0, opacity: 1 }}
@@ -262,7 +262,7 @@ const Delivery = () => {
                           </p>
                           <p className="text-xs text-gray-500 mt-0.5">{step.desc}</p>
                         </div>
-                      </motion.div>
+                      </Motion.div>
                     );
                   })}
                 </div>

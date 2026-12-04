@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  motion,
+  motion as Motion,
   useMotionValue,
   useTransform,
 } from "framer-motion";
@@ -13,7 +13,7 @@ const DeliveryDashboard = () => {
   const { notify } = useNotification();
   const [orders, setOrders] = useState([]);
 
-  const [location, setLocation] = useState(null);
+  const [, setLocation] = useState(null);
 
   const user = JSON.parse(
     localStorage.getItem("user")
@@ -241,7 +241,7 @@ const DeliveryDashboard = () => {
     return (
       <div className="relative w-full mt-4 h-14 rounded-full overflow-hidden bg-gray-700">
 
-        <motion.div
+        <Motion.div
           className="absolute inset-0"
           style={{
             background: bg,
@@ -252,7 +252,7 @@ const DeliveryDashboard = () => {
           {text}
         </div>
 
-        <motion.div
+        <Motion.div
           drag="x"
           dragElastic={0}
           dragMomentum={false}
@@ -265,7 +265,7 @@ const DeliveryDashboard = () => {
           className="absolute top-1 left-1 h-12 w-12 bg-white text-black rounded-full flex items-center justify-center shadow-xl cursor-grab active:cursor-grabbing z-10 select-none"
         >
           ➡️
-        </motion.div>
+        </Motion.div>
 
       </div>
     );

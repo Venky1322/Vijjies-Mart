@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 
 const NAV_CATEGORIES = [
   { name: "All", emoji: "🌿" },

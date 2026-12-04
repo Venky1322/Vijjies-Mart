@@ -27,23 +27,17 @@ const {
   buildOrderReconciliationQuery,
   resolveRefundStatus,
 } = require("../services/orderReconciliation");
+const SHOP_REFERENCE_LOCATION = require("../config/shopLocation");
 const {
   getDeliveryCoverageFailure,
   validateDeliveryLocation,
 } = require("../services/serviceAreaService");
 const { calculatePromotions } = require("../services/promotionService");
-const Coupon = require("../models/Coupon");
-const CouponUsage = require("../models/CouponUsage");
-const User = require("../models/User");
 
 const router = express.Router();
 const CHECKOUT_ID_PATTERN = /^[a-zA-Z0-9_-]{16,128}$/;
 const RESERVATION_DURATION_MS = 30 * 60 * 1000;
 const RECONCILIATION_BATCH_SIZE = 50;
-const VENDOR_LOCATION = {
-  lat: 16.789021881335565,
-  lng: 80.84928249150414,
-};
 let reconciliationCursor = null;
 let reconciliationInProgress = false;
 
@@ -157,7 +151,7 @@ const createCheckoutOrderData = ({
   reservationExpiresAt,
   notifyAdmin: false,
   status: "Placed",
-  vendorLocation: VENDOR_LOCATION,
+  vendorLocation: SHOP_REFERENCE_LOCATION,
   customerLocation,
 });
 
@@ -417,19 +411,9 @@ router.post("/create-order", verifyToken, async (req, res) => {
     const { pricing } = await loadPricedItems(req.body.items);
     const promotions = await calculatePromotions({
       userEmail,
-      userId: req.user.id,
       subtotalPaise: pricing.subtotalPaise,
       couponCode: req.body.couponCode,
     });
-    let freeDeliveryClaimed = promotions.firstOrderFreeDelivery;
-    if (freeDeliveryClaimed) {
-      const claimed = await User.findOneAndUpdate(
-        { _id: req.user.id, firstOrderFreeDeliveryClaimed: { $ne: true } },
-        { $set: { firstOrderFreeDeliveryClaimed: true } },
-        { new: true }
-      );
-      if (!claimed) freeDeliveryClaimed = false;
-    }
     const finalAmountPaise = promotions.totalPaise;
     const razorpayOrder = await razorpay.orders.create({
       amount: finalAmountPaise,
@@ -455,7 +439,7 @@ router.post("/create-order", verifyToken, async (req, res) => {
       deliveryFee: promotions.deliveryFeePaise / 100,
       total: finalAmountPaise / 100,
       couponCode: promotions.couponCode,
-      firstOrderFreeDelivery: freeDeliveryClaimed,
+      firstOrderFreeDelivery: false,
       email: userEmail,
       checkoutRequestId,
       paymentMethod: "ONLINE",
@@ -467,14 +451,18 @@ router.post("/create-order", verifyToken, async (req, res) => {
     });
 
     try {
-      const order = await createReservedOrder({ Order, Product, orderData });
-      if (promotions.couponCode) {
-        const coupon = await Coupon.findOne({ code: promotions.couponCode, active: true });
-        if (coupon) {
-          await CouponUsage.create({ couponId: coupon._id, code: coupon.code, userEmail });
-          await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } });
-        }
-      }
+      const order = await createReservedOrder({
+        Order,
+        Product,
+        orderData,
+        promotionUsage: promotions.couponId
+          ? {
+              couponId: promotions.couponId,
+              code: promotions.couponCode,
+              userEmail,
+            }
+          : null,
+      });
       return res.status(201).json({
         success: true,
         key: process.env.RAZORPAY_KEY_ID,
@@ -482,7 +470,7 @@ router.post("/create-order", verifyToken, async (req, res) => {
         dbOrderId: order._id,
         amount: finalAmountPaise,
         currency: "INR",
-        total: pricing.total,
+        total: finalAmountPaise / 100,
       });
     } catch (error) {
       if (error.code === 11000) {

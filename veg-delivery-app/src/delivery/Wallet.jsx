@@ -1,5 +1,5 @@
 const Wallet = () => {
-  const [balance, setBalance] = useState(0);
+  const balance = 0;
 
   return (
     <div className="p-6">
@@ -15,3 +15,5 @@ const Wallet = () => {
     </div>
   );
 };
+
+export default Wallet;

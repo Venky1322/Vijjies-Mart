@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Mic, MicOff, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 import {
   hasDozenQuantityRequest,
   parseVoiceOrder,

@@ -9,7 +9,7 @@ const DeliveryRoute = ({ children }) => {
     }
 
     return children;
-  } catch (err) {
+  } catch {
     return <Navigate to="/delivery-login" replace />;
   }
 };

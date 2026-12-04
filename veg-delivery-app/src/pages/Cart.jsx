@@ -1,8 +1,8 @@
 import { useContext, useMemo, useState } from "react";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 import { useNavigate } from "react-router-dom";
 import { Minus, Plus, Trash2, ShoppingBag, CreditCard, ArrowLeft, Tag, ShieldCheck, AlertCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { calculateCartPricing } from "../utils/money";
 import CouponSection from "../components/CouponSection";
 
@@ -25,7 +25,9 @@ const Cart = () => {
 
   const pricing = useMemo(() => calculateCartPricing(totalPrice), [totalPrice]);
   const [couponPricing, setCouponPricing] = useState(null);
+  const displayedSubtotal = couponPricing?.subtotal ?? pricing.subtotal;
   const displayedDiscount = couponPricing?.discount ?? pricing.discount;
+  const displayedDeliveryFee = couponPricing?.deliveryFee ?? 0;
   const displayedTotal = couponPricing?.total ?? pricing.total;
   const meetsMinimum = totalPrice >= 100;
   const amountToMinimum = Math.max(0, 100 - totalPrice);
@@ -65,7 +67,7 @@ const Cart = () => {
 
         {/* Empty State */}
         {cart.length === 0 ? (
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="rounded-3xl border border-[#E5E7EB] bg-white p-12 text-center shadow-sm max-w-lg mx-auto mt-12"
@@ -83,7 +85,7 @@ const Cart = () => {
             >
               🥦 Start Shopping
             </button>
-          </motion.div>
+          </Motion.div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
 
@@ -99,7 +101,11 @@ const Cart = () => {
                   </span>
                 </div>
               ) : (
-                <CouponSection subtotal={totalPrice} onPricingChange={setCouponPricing} />
+                <CouponSection
+                  subtotal={totalPrice}
+                  items={cart}
+                  onPricingChange={setCouponPricing}
+                />
               )}
 
               {cart.map((item) => {
@@ -197,7 +203,7 @@ const Cart = () => {
 
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-[#1F2937]">₹{totalPrice.toFixed(2)}</span>
+                  <span className="font-semibold text-[#1F2937]">₹{displayedSubtotal.toFixed(2)}</span>
                 </div>
 
                 {displayedDiscount > 0 && (
@@ -209,7 +215,7 @@ const Cart = () => {
 
                 <div className="flex justify-between text-gray-600">
                   <span>Delivery Fee</span>
-                  <span className="text-green-700 font-semibold">FREE</span>
+                  <span className="text-green-700 font-semibold">₹{displayedDeliveryFee.toFixed(2)}</span>
                 </div>
 
                 <div className="flex justify-between border-t border-[#E5E7EB] pt-3 text-lg font-extrabold text-[#1F2937]">

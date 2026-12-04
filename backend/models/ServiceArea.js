@@ -15,7 +15,8 @@ const serviceAreaSchema = new mongoose.Schema(
         lng: { type: Number, required: true },
       },
     ],
-    active: { type: Boolean, default: true },
+    geometry: { type: mongoose.Schema.Types.Mixed, default: null },
+    active: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

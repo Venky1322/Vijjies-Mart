@@ -1,15 +1,14 @@
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { CheckCircle, Truck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Confetti from "react-confetti";
 import { useEffect, useState, useContext } from "react";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 
 const OrderSuccess = () => {
   const navigate = useNavigate();
 
-  const { cartItems = [], totalAmount = 0, clearCart } =
-    useContext(CartContext);
+  const { clearCart } = useContext(CartContext);
 
   const [showConfetti, setShowConfetti] = useState(true);
   const [windowSize, setWindowSize] = useState({
@@ -45,7 +44,7 @@ const OrderSuccess = () => {
         />
       )}
 
-      <motion.div className="bg-white p-10 rounded-3xl shadow-2xl text-center max-w-md">
+      <Motion.div className="bg-white p-10 rounded-3xl shadow-2xl text-center max-w-md">
         <CheckCircle size={70} className="text-green-600 mx-auto" />
 
         <h1 className="text-2xl font-bold mt-4">
@@ -69,7 +68,7 @@ const OrderSuccess = () => {
         >
           Home
         </button>
-      </motion.div>
+      </Motion.div>
     </div>
   );
 };

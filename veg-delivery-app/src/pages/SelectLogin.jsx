@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 
 const SelectLogin = () => {
@@ -8,7 +8,7 @@ const SelectLogin = () => {
     <div className="vm-auth-page min-h-screen flex justify-center items-center
     bg-[#F7F8F5] text-[#1F2937]">
 
-      <motion.div
+      <Motion.div
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         className="bg-white border border-[#E5E7EB] p-10 rounded-2xl shadow-lg w-[320px] text-center"
@@ -25,7 +25,7 @@ const SelectLogin = () => {
           👤 Customer Login
         </button>
 
-      </motion.div>
+      </Motion.div>
     </div>
   );
 };

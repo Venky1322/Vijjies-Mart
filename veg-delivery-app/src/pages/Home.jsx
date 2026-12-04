@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import VegetableCard from "../components/VegetableCard";
 import VoiceShoppingAssistant from "../components/VoiceShoppingAssistant";
-import { CartContext } from "../context/CartContext";
+import { CartContext } from "../context/CartContextValue";
 import { apiUrl } from "../config/api";
 
 const MotionImage = motion.img;
