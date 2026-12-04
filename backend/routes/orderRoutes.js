@@ -18,6 +18,10 @@ const {
   transitionOrder,
 } = require("../services/orderLifecycle");
 const { canAccessOrder, canEmailOrderInvoice } = require("../services/orderAccess");
+const { validateDeliveryLocation } = require("../services/serviceAreaService");
+const { calculatePromotions } = require("../services/promotionService");
+const Coupon = require("../models/Coupon");
+const CouponUsage = require("../models/CouponUsage");
 
 const CHECKOUT_ID_PATTERN = /^[a-zA-Z0-9_-]{16,128}$/;
 const VENDOR_LOCATION = { lat: 17.385, lng: 78.4867 };
@@ -84,6 +88,13 @@ router.post("/", verifyToken, async (req, res) => {
     }
 
     const location = validateCustomerLocation(req.body.customerLocation);
+    const coverage = await validateDeliveryLocation(location);
+    if (!coverage.allowed) {
+      return res.status(422).json({
+        success: false,
+        message: "We do not deliver to this address yet. Please choose a location inside our service area.",
+      });
+    }
     const requestedItems = getRequestItems(req.body.items);
     const userEmail = req.user.email.toLowerCase().trim();
 
@@ -102,9 +113,29 @@ router.post("/", verifyToken, async (req, res) => {
       _id: { $in: requestedItems.map((item) => item.productId) },
     });
     const pricedOrder = normalizeOrderItems(req.body.items, products);
+    const promotions = await calculatePromotions({
+      userEmail,
+      userId: req.user.id,
+      subtotalPaise: pricedOrder.subtotalPaise,
+      couponCode: req.body.couponCode,
+    });
+    let freeDeliveryClaimed = promotions.firstOrderFreeDelivery;
+    if (freeDeliveryClaimed) {
+      const claimed = await User.findOneAndUpdate(
+        { _id: req.user.id, firstOrderFreeDeliveryClaimed: { $ne: true } },
+        { $set: { firstOrderFreeDeliveryClaimed: true } },
+        { new: true }
+      );
+      if (!claimed) freeDeliveryClaimed = false;
+    }
     const orderData = {
       items: pricedOrder.items,
-      total: pricedOrder.total,
+      subtotal: pricedOrder.subtotalPaise / 100,
+      discount: promotions.discountPaise / 100,
+      deliveryFee: promotions.deliveryFeePaise / 100,
+      total: (promotions.totalPaise / 100).toFixed(2),
+      couponCode: promotions.couponCode,
+      firstOrderFreeDelivery: freeDeliveryClaimed,
       userEmail,
       checkoutRequestId,
       paymentMethod,
@@ -121,14 +152,21 @@ router.post("/", verifyToken, async (req, res) => {
 
     try {
       const order = await createReservedOrder({ Order, Product, orderData });
+      if (promotions.couponCode) {
+        const coupon = await Coupon.findOne({ code: promotions.couponCode, active: true });
+        if (coupon) {
+          await CouponUsage.create({ couponId: coupon._id, code: coupon.code, userEmail });
+          await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } });
+        }
+      }
       return res.status(201).json({
         success: true,
         order,
         pricing: {
           subtotal: pricedOrder.subtotalPaise / 100,
-          discount: pricedOrder.discountPaise / 100,
-          gst: pricedOrder.gstPaise / 100,
-          total: pricedOrder.total,
+          discount: promotions.discountPaise / 100,
+          gst: 0,
+          total: promotions.totalPaise / 100,
         },
       });
     } catch (error) {

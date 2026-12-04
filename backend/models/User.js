@@ -59,6 +59,11 @@ const userSchema = new mongoose.Schema(
       default: "user",
     },
 
+    firstOrderFreeDeliveryClaimed: {
+      type: Boolean,
+      default: false,
+    },
+
     // ============================
     // 📍 DELIVERY PARTNER LIVE LOCATION
     // ============================

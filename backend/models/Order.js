@@ -43,6 +43,36 @@ const orderSchema = new mongoose.Schema(
       min: 0,
     },
 
+    subtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    discount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    deliveryFee: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    couponCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: "",
+    },
+
+    firstOrderFreeDelivery: {
+      type: Boolean,
+      default: false,
+    },
+
     // 👤 User
     userEmail: {
       type: String,

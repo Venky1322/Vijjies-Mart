@@ -27,6 +27,11 @@ const {
   buildOrderReconciliationQuery,
   resolveRefundStatus,
 } = require("../services/orderReconciliation");
+const { validateDeliveryLocation } = require("../services/serviceAreaService");
+const { calculatePromotions } = require("../services/promotionService");
+const Coupon = require("../models/Coupon");
+const CouponUsage = require("../models/CouponUsage");
+const User = require("../models/User");
 
 const router = express.Router();
 const CHECKOUT_ID_PATTERN = /^[a-zA-Z0-9_-]{16,128}$/;
@@ -117,6 +122,11 @@ const loadPricedItems = async (items) => {
 const createCheckoutOrderData = ({
   items,
   total,
+  subtotal,
+  discount,
+  deliveryFee,
+  couponCode,
+  firstOrderFreeDelivery,
   email,
   checkoutRequestId,
   paymentMethod,
@@ -128,6 +138,11 @@ const createCheckoutOrderData = ({
 }) => ({
   items,
   total,
+  subtotal,
+  discount,
+  deliveryFee,
+  couponCode,
+  firstOrderFreeDelivery,
   userEmail: email,
   checkoutRequestId,
   paymentMethod,
@@ -383,6 +398,13 @@ router.post("/create-order", verifyToken, async (req, res) => {
 
     const checkoutRequestId = getCheckoutRequestId(req);
     const customerLocation = validateCustomerLocation(req.body.customerLocation);
+    const coverage = await validateDeliveryLocation(customerLocation);
+    if (!coverage.allowed) {
+      throw new OrderValidationError(
+        "We do not deliver to this address yet. Please choose a location inside our service area.",
+        422
+      );
+    }
     const userEmail = req.user.email.toLowerCase().trim();
     const requestedItems = getRequestItems(req.body.items);
 
@@ -392,14 +414,30 @@ router.post("/create-order", verifyToken, async (req, res) => {
     }
 
     const { pricing } = await loadPricedItems(req.body.items);
+    const promotions = await calculatePromotions({
+      userEmail,
+      userId: req.user.id,
+      subtotalPaise: pricing.subtotalPaise,
+      couponCode: req.body.couponCode,
+    });
+    let freeDeliveryClaimed = promotions.firstOrderFreeDelivery;
+    if (freeDeliveryClaimed) {
+      const claimed = await User.findOneAndUpdate(
+        { _id: req.user.id, firstOrderFreeDeliveryClaimed: { $ne: true } },
+        { $set: { firstOrderFreeDeliveryClaimed: true } },
+        { new: true }
+      );
+      if (!claimed) freeDeliveryClaimed = false;
+    }
+    const finalAmountPaise = promotions.totalPaise;
     const razorpayOrder = await razorpay.orders.create({
-      amount: pricing.totalPaise,
+      amount: finalAmountPaise,
       currency: "INR",
       receipt: checkoutRequestId.slice(0, 40),
     });
 
     if (
-      Number(razorpayOrder.amount) !== pricing.totalPaise ||
+      Number(razorpayOrder.amount) !== finalAmountPaise ||
       razorpayOrder.currency !== "INR" ||
       !razorpayOrder.id
     ) {
@@ -411,25 +449,37 @@ router.post("/create-order", verifyToken, async (req, res) => {
 
     const orderData = createCheckoutOrderData({
       items: pricing.items,
-      total: pricing.total,
+      subtotal: pricing.subtotalPaise / 100,
+      discount: promotions.discountPaise / 100,
+      deliveryFee: promotions.deliveryFeePaise / 100,
+      total: finalAmountPaise / 100,
+      couponCode: promotions.couponCode,
+      firstOrderFreeDelivery: freeDeliveryClaimed,
       email: userEmail,
       checkoutRequestId,
       paymentMethod: "ONLINE",
       customerLocation,
       razorpayOrderId: razorpayOrder.id,
-      paymentAmount: pricing.totalPaise,
+      paymentAmount: finalAmountPaise,
       reservationStatus: "reserved",
       reservationExpiresAt: new Date(Date.now() + RESERVATION_DURATION_MS),
     });
 
     try {
       const order = await createReservedOrder({ Order, Product, orderData });
+      if (promotions.couponCode) {
+        const coupon = await Coupon.findOne({ code: promotions.couponCode, active: true });
+        if (coupon) {
+          await CouponUsage.create({ couponId: coupon._id, code: coupon.code, userEmail });
+          await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } });
+        }
+      }
       return res.status(201).json({
         success: true,
         key: process.env.RAZORPAY_KEY_ID,
         orderId: razorpayOrder.id,
         dbOrderId: order._id,
-        amount: pricing.totalPaise,
+        amount: finalAmountPaise,
         currency: "INR",
         total: pricing.total,
       });

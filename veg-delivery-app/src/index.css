@@ -995,6 +995,20 @@ textarea:focus-visible {
   cursor: pointer;
 }
 
+.vm-profile-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--vm-green-soft);
+  color: var(--vm-green-dark);
+  font-size: 15px;
+  font-weight: 800;
+  border: 1px solid #d4e6d7;
+}
+
 .vm-cart-link {
   display: inline-flex;
   align-items: center;
@@ -1106,6 +1120,8 @@ textarea:focus-visible {
   border-radius: 18px;
   background: var(--vm-green-soft);
   color: var(--vm-green);
+  font-size: 24px;
+  font-weight: 850;
 }
 
 .vm-eyebrow {
@@ -2566,17 +2582,16 @@ body,
   background-color: #d9771d;
 }
 
-/* Unified navigation drawer; desktop keeps the menu button at the end. */
+/* Unified navigation drawer; desktop menu button stays left of the brand. */
 .vm-header-main {
-  grid-template-columns: 205px 180px minmax(200px, 1fr) auto 40px;
+  grid-template-columns: 40px 205px 180px minmax(200px, 1fr) auto;
 }
-.vm-brand { grid-column: 1; grid-row: 1; }
-.vm-delivery-note { grid-column: 2; grid-row: 1; }
-.vm-search { grid-column: 3; grid-row: 1; }
-.vm-header-actions { grid-column: 4; grid-row: 1; }
+.vm-mobile-menu { grid-column: 1; grid-row: 1; }
+.vm-brand { grid-column: 2; grid-row: 1; }
+.vm-delivery-note { grid-column: 3; grid-row: 1; }
+.vm-search { grid-column: 4; grid-row: 1; }
+.vm-header-actions { grid-column: 5; grid-row: 1; }
 .vm-mobile-menu {
-  grid-column: 5;
-  grid-row: 1;
   display: inline-flex;
   width: 40px;
   height: 40px;
@@ -2593,8 +2608,8 @@ body,
   display: none;
   position: absolute;
   top: calc(100% - 1px);
-  right: clamp(16px, 4vw, 56px);
-  left: auto;
+  right: auto;
+  left: 16px;
   z-index: 75;
   width: min(340px, calc(100vw - 32px));
   max-height: min(75vh, 680px);
@@ -2609,7 +2624,14 @@ body,
   background: #fff;
   box-shadow: 0 16px 38px rgba(22, 48, 30, .18);
 }
-.vm-category-nav.vm-category-nav-open { display: flex; }
+.vm-category-nav.vm-category-nav-open {
+  display: flex;
+  animation: vm-menu-enter 180ms ease-out;
+}
+@keyframes vm-menu-enter {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .vm-category-nav > a {
   display: flex;
   min-height: 42px;

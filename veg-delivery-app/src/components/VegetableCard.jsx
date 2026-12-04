@@ -1,12 +1,13 @@
 import { motion } from "framer-motion";
 import { ShoppingCart, Check, AlertCircle, Minus, Plus } from "lucide-react";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { CartContext } from "../context/CartContext";
 import { priceForWeight } from "../utils/money";
 
 const VegetableCard = ({ veg }) => {
   const { cart, addToCart, increaseQty, decreaseQty } = useContext(CartContext);
   const [weight, setWeight] = useState(1);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
   // =========================================================
@@ -59,6 +60,21 @@ const VegetableCard = ({ veg }) => {
     { value: 1, label: "1kg" },
   ];
 
+  const maxQuantity = useMemo(() => {
+    const stock = Number(veg?.stock);
+    if (!Number.isFinite(stock) || stock <= 0) return 0;
+    return Math.max(1, Math.floor(stock / weight));
+  }, [veg?.stock, weight]);
+
+  const quantityOptions = useMemo(
+    () => Array.from({ length: maxQuantity }, (_, index) => index + 1),
+    [maxQuantity]
+  );
+
+  useEffect(() => {
+    setSelectedQuantity((current) => Math.min(Math.max(1, current), Math.max(1, maxQuantity)));
+  }, [maxQuantity]);
+
   const handleAdd = () => {
     if (isOutOfStock) return;
 
@@ -69,6 +85,8 @@ const VegetableCard = ({ veg }) => {
       pricePerKg: veg?.pricePerKg,
       weight,
       image: veg?.image,
+      stock: veg?.stock,
+      quantity: selectedQuantity,
     });
 
     setJustAdded(true);
@@ -177,33 +195,48 @@ const VegetableCard = ({ veg }) => {
             </button>
           </div>
         ) : (
-          <motion.button
-            onClick={handleAdd}
-            disabled={isOutOfStock}
-            whileTap={{ scale: isOutOfStock ? 1 : 0.97 }}
-            className={`vm-card-add mt-3 w-full py-2.5 rounded-xl flex items-center justify-center gap-2
-          text-sm font-bold transition-all ${
-            isOutOfStock
-              ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
-              : justAdded
-              ? "bg-emerald-800 text-white"
-              : "bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer"
-          }`}
-          >
-            {isOutOfStock ? (
-              "Out of Stock"
-            ) : justAdded ? (
-              <>
-                <Check size={16} />
-                Added to Cart
-              </>
-            ) : (
-              <>
-                <ShoppingCart size={16} />
-                Add to cart
-              </>
-            )}
-          </motion.button>
+          <div className="mt-3 flex items-stretch gap-2">
+            <select
+              aria-label={`Quantity for ${veg?.name}`}
+              value={selectedQuantity}
+              onChange={(event) => setSelectedQuantity(Number(event.target.value))}
+              disabled={isOutOfStock}
+              className="w-20 rounded-xl border border-emerald-200 bg-white px-2 py-2 text-sm font-bold text-gray-800"
+            >
+              {quantityOptions.map((quantity) => (
+                <option key={quantity} value={quantity}>
+                  {quantity} {quantity === 1 ? "unit" : "units"}
+                </option>
+              ))}
+            </select>
+            <motion.button
+              onClick={handleAdd}
+              disabled={isOutOfStock}
+              whileTap={{ scale: isOutOfStock ? 1 : 0.97 }}
+              className={`vm-card-add flex-1 py-2.5 rounded-xl flex items-center justify-center gap-2
+            text-sm font-bold transition-all ${
+              isOutOfStock
+                ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
+                : justAdded
+                ? "bg-emerald-800 text-white"
+                : "bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer"
+            }`}
+            >
+              {isOutOfStock ? (
+                "Out of Stock"
+              ) : justAdded ? (
+                <>
+                  <Check size={16} />
+                  Added
+                </>
+              ) : (
+                <>
+                  <ShoppingCart size={16} />
+                  Add to cart
+                </>
+              )}
+            </motion.button>
+          </div>
         )}
       </div>
     </motion.div>

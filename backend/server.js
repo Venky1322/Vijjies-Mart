@@ -37,6 +37,8 @@ app.use("/auth", require("./routes/authRoutes"));
 app.use("/payment", paymentRoutes);
 app.use("/api/recipes", require("./routes/recipeRoutes"));
 app.use("/delivery", require("./routes/deliveryRoutes"));
+app.use("/coupons", require("./routes/couponRoutes"));
+app.use("/service-areas", require("./routes/serviceAreaRoutes"));
 
 // =======================================
 // Test Route

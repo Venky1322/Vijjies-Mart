@@ -6,6 +6,7 @@ import { apiUrl } from "../config/api";
 import { calculateCartPricing } from "../utils/money";
 import LocationPicker from "../components/LocationPicker";
 import { useNotification } from "../context/useNotification";
+import CouponSection from "../components/CouponSection";
 
 const Payment = () => {
   const navigate = useNavigate();
@@ -17,9 +18,11 @@ const Payment = () => {
   const [loading, setLoading] = useState(false);
   const [customerLocation, setCustomerLocation] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [couponPricing, setCouponPricing] = useState(null);
 
   const pricing = calculateCartPricing(totalPrice);
-  const { discount, gst, total: finalTotal } = pricing;
+  const { discount, total: baseTotal } = pricing;
+  const finalTotal = couponPricing?.total ?? baseTotal;
 
   const user = JSON.parse(localStorage.getItem("user"));
   const checkoutFingerprint = useMemo(
@@ -142,6 +145,7 @@ const Payment = () => {
         body: JSON.stringify({
           items: cart,
           customerLocation: location,
+          couponCode: couponPricing?.couponCode || sessionStorage.getItem("applied-coupon") || "",
         }),
       });
 
@@ -288,6 +292,7 @@ const Payment = () => {
           items: cart,
           paymentMethod: "COD",
           customerLocation: location,
+          couponCode: couponPricing?.couponCode || sessionStorage.getItem("applied-coupon") || "",
         }),
       });
 
@@ -385,8 +390,7 @@ const Payment = () => {
                 <span className="min-w-0">
                   <span className="block">Delivery location selected</span>
                   <span className="mt-1 block break-words font-normal">
-                    {customerLocation.address || "GPS/map location"} ·{" "}
-                    {customerLocation.lat.toFixed(4)}, {customerLocation.lng.toFixed(4)}
+                    {customerLocation.address || "Address entered manually"}
                   </span>
                 </span>
               </div>
@@ -403,6 +407,8 @@ const Payment = () => {
               }}
             />
           </div>
+
+          <CouponSection subtotal={totalPrice} onPricingChange={setCouponPricing} />
 
           {/* Error Banner if any */}
           {errorMessage && (
@@ -487,17 +493,12 @@ const Payment = () => {
                 <span className="font-semibold text-gray-900">₹{pricing.subtotal.toFixed(2)}</span>
               </div>
 
-              {discount > 0 && (
+              {(couponPricing?.discount ?? discount) > 0 && (
                 <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>10% Discount (₹300+)</span>
-                  <span>-₹{discount.toFixed(2)}</span>
+                  <span>Coupon Discount</span>
+                  <span>-₹{(couponPricing?.discount ?? discount).toFixed(2)}</span>
                 </div>
               )}
-
-              <div className="flex justify-between">
-                <span>GST (5%)</span>
-                <span className="font-semibold text-gray-900">₹{gst.toFixed(2)}</span>
-              </div>
 
               <div className="flex justify-between">
                 <span>Delivery Charge</span>

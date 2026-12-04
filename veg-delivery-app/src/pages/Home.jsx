@@ -328,7 +328,7 @@ export default function Home() {
         <div className="flex flex-wrap justify-center gap-x-10 gap-y-2">
           {[
             "Free delivery on your First-order",
-            "Save 10% when your basket reaches ₹300",
+            "Apply eligible coupons at checkout",
           ].map((msg) => (
             <span key={msg} className="text-green-800 font-semibold text-sm">
               {msg}

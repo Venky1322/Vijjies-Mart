@@ -12,17 +12,17 @@ test("rounds each selected pack to paise before multiplying quantity", () => {
   assert.equal(packPrice * 4, 100);
 });
 
-test("matches the existing backend discount and GST thresholds", () => {
+test("calculates cart totals without GST or legacy discounts", () => {
   assert.deepEqual(calculateCartPricing(100), {
     subtotal: 100,
     discount: 0,
-    gst: 5,
-    total: 105,
+    gst: 0,
+    total: 100,
   });
   assert.deepEqual(calculateCartPricing(300), {
     subtotal: 300,
-    discount: 30,
-    gst: 13.5,
-    total: 283.5,
+    discount: 0,
+    gst: 0,
+    total: 300,
   });
 });

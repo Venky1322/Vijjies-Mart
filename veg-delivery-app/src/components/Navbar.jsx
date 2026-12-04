@@ -133,7 +133,12 @@ const Navbar = () => {
     }
   };
 
-  const customerName = user?.name || user?.email?.split("@")[0] || "Your account";
+  const customerName =
+    user?.username?.trim() ||
+    user?.name?.trim() ||
+    user?.email?.split("@")[0] ||
+    "Your account";
+  const customerInitial = customerName.trim().charAt(0).toUpperCase() || "U";
   const deliveryAddress = user?.address || "Choose at checkout";
 
   return (
@@ -408,7 +413,7 @@ const Navbar = () => {
                 onClick={() => setShowProfile(true)}
                 aria-label={`Open account for ${customerName}`}
               >
-                <CircleUserRound size={20} />
+                <span className="vm-profile-avatar" aria-hidden="true">{customerInitial}</span>
                 <span><small>Hello,</small><strong>{customerName}</strong></span>
               </button>
             ) : isAdmin ? (
@@ -494,7 +499,7 @@ const Navbar = () => {
                 <div className="vm-promo-mark"><ShoppingCart size={21} /></div>
                 <div>
                   <h3 className="font-bold text-lg">A little more in your basket, a little more value</h3>
-                  <p className="text-sm text-gray-500">Enjoy 10% off orders of ₹300 or more. Minimum order ₹100.</p>
+                  <p className="text-sm text-gray-500">Check available coupons and first-order offers at checkout. Minimum order ₹100.</p>
                 </div>
               </div>
 
@@ -531,7 +536,7 @@ const Navbar = () => {
             >
               <X size={20} />
             </button>
-            <span className="vm-profile-icon"><CircleUserRound size={30} /></span>
+            <span className="vm-profile-icon" aria-hidden="true">{customerInitial}</span>
             <p className="vm-eyebrow">YOUR ACCOUNT</p>
             <h2 id="profile-title">{customerName}</h2>
             <dl>

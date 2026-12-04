@@ -43,7 +43,7 @@ const CartProvider = ({ children }) => {
           {
             ...item,
             price: roundMoney(item.price),
-            quantity: 1,
+            quantity: Math.max(1, Math.min(Number(item.quantity || 1), Number.isFinite(Number(item.stock)) ? Math.max(1, Math.floor(Number(item.stock) / Number(item.weight || 1))) : Number(item.quantity || 1))),
           },
         ];
       }
@@ -68,9 +68,12 @@ const CartProvider = ({ children }) => {
           };
         }
 
+        const stockLimit = Number.isFinite(Number(cartItem.stock))
+          ? Math.max(1, Math.floor(Number(cartItem.stock) / Number(cartItem.weight || 1)))
+          : Number.MAX_SAFE_INTEGER;
         return {
           ...cartItem,
-          quantity: Number(cartItem.quantity || 1) + 1,
+          quantity: Math.min(Number(cartItem.quantity || 1) + 1, stockLimit),
         };
       });
     });
@@ -147,8 +150,10 @@ const CartProvider = ({ children }) => {
             price: priceForWeight(item.pricePerKg, nextWeight),
           };
         }
-
-        return { ...item, quantity: Number(item.quantity || 1) + 1 };
+        const stockLimit = Number.isFinite(Number(item.stock))
+          ? Math.max(1, Math.floor(Number(item.stock) / Number(item.weight || 1)))
+          : Number.MAX_SAFE_INTEGER;
+        return { ...item, quantity: Math.min(Number(item.quantity || 1) + 1, stockLimit) };
       })
     );
   };

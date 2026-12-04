@@ -152,11 +152,9 @@ const normalizeOrderItems = (items, products) => {
     throw new OrderValidationError("Minimum order amount is ₹100");
   }
 
-  const discountPaise =
-    subtotalPaise >= 30000 ? Math.round(subtotalPaise * 0.1) : 0;
-  const taxablePaise = subtotalPaise - discountPaise;
-  const gstPaise = Math.round(taxablePaise * 0.05);
-  const totalPaise = taxablePaise + gstPaise;
+  const discountPaise = 0;
+  const gstPaise = 0;
+  const totalPaise = subtotalPaise;
   if (
     !Number.isSafeInteger(discountPaise) ||
     !Number.isSafeInteger(gstPaise) ||

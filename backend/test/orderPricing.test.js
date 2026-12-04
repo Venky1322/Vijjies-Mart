@@ -15,7 +15,7 @@ const product = {
   stock: 10,
 };
 
-test("prices an order from trusted product data and existing discount/GST rules", () => {
+test("prices an order from trusted product data without GST or legacy discount", () => {
   const result = normalizeOrderItems(
     [
       {
@@ -33,14 +33,14 @@ test("prices an order from trusted product data and existing discount/GST rules"
 
   assert.equal(result.subtotalPaise, 10000);
   assert.equal(result.discountPaise, 0);
-  assert.equal(result.gstPaise, 500);
-  assert.equal(result.total, 105);
+  assert.equal(result.gstPaise, 0);
+  assert.equal(result.total, 100);
   assert.equal(result.items[0].name, "Tomato");
   assert.equal(result.items[0].price, 25);
   assert.equal(result.stockRequirements.get(productId), 1);
 });
 
-test("preserves quarter-kilogram weights and computes the established discount", () => {
+test("preserves quarter-kilogram weights", () => {
   const result = normalizeOrderItems(
     [
       { productId, weight: 0.25, quantity: 3 },
@@ -58,9 +58,9 @@ test("preserves quarter-kilogram weights and computes the established discount",
     [product]
   );
   assert.equal(discounted.subtotalPaise, 30000);
-  assert.equal(discounted.discountPaise, 3000);
-  assert.equal(discounted.gstPaise, 1350);
-  assert.equal(discounted.total, 283.5);
+  assert.equal(discounted.discountPaise, 0);
+  assert.equal(discounted.gstPaise, 0);
+  assert.equal(discounted.total, 300);
 });
 
 test("rejects malformed or unknown product IDs", () => {
